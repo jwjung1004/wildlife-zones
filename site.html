@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>보호구역 상세정보</title>
+<title>보호구역 상세정보 | 야생생물 보호구역 정보 관리 사이트</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="only light">
 <link rel="stylesheet" href="assets/app.css">
@@ -95,7 +95,7 @@
 
   WZ.site(id).then(s => {
     if (!s) { $('name').textContent = '보호구역을 찾을 수 없습니다'; $('body').innerHTML = `<p><a href="${WZ.link('index.html')}">목록에서 다시 고르기</a></p>`; return; }
-    document.title = s.name + ' 야생생물 보호구역';
+    document.title = s.name + ' | 야생생물 보호구역 정보 관리 사이트';
     $('place').innerHTML = `<a href="${esc(WZ.list(s.sido))}">${esc(s.sido)}</a>` + (s.sigungu && s.sigungu !== s.sido ? ` <a href="${esc(WZ.list(s.sido, s.sigungu))}">${esc(s.sigungu)}</a>` : '');
     $('addr').textContent = s.addr;
     $('facts').innerHTML = [['지정면적', s.area != null && s.area + '㎢'], ['최초 지정', s.year && s.year + '년'], ['현장조사', s.surveyed && s.surveyed + '년'], ['관찰종', s.species.length && new Set(s.species.map(x => x[1])).size + '종']].filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
