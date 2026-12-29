@@ -44,6 +44,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // 이름과 연락처 열은 서버에 요청하지 않음
 const COLUMNS = {
+  management_status: 'id,site_number,survey_date,surveyor_type,rep_env,wetland_subtype,overlap_designation,overlap_designation_detail,protection_value,other_env_note,signage_present,signage_count,marker_post_count,signage_appropriateness,signage_inappropriate_reason,signage_condition,signage_condition_bad_reason,signage_content_accuracy,signage_content_wrong_count,signage_content_wrong_reason,other_facility_mgmt,facility_note,env_mgmt,env_mgmt_note,access_road_status,park_level,human_access_level,main_facility_list,other_mgmt_note,internal_land_use_intensity,internal_land_use_reason,external_land_use_change,external_land_use_reason,invasive_species_status,invasive_species_names,disease_occurrence,disaster_type,illegal_activity_type,other_threat_note,overall_note',
   management_effectiveness: 'id,site_number,survey_date,local_dept,other_author_type,other_org,c1_ordinance,c2_plan,c2_1_plan_name,c3_monitoring,c4_budget,c5_staff,c6_land,c7_cooperation,c8_resident_support,c9_awareness,c10_core_goal,total_score,major_complaints,mgmt_note,other_opinion',
   biota_survey: 'id,site_number,survey_date,species_name,individual_count,note'
 };

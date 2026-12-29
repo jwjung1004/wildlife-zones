@@ -64,8 +64,8 @@ const WZ = (() => {
     const rows = await all('sites', 'number,province,district,location_kdpa,area_km2,designated_year,designating_authority,notice_number,notice_date,designation_reason,restrictions,note', 'number');
     return rows.map(r => {
       const place = String(r.location_kdpa ?? '');
-      return { id: String(r.number), name: place.split('(')[0].split('->')[0].trim() || `${r.district ?? ''}`, sido: r.province || '', sigungu: r.district || '',
-        addr: place.split('->').pop().trim(), area: parseFloat(r.area_km2) || null, year: r.designated_year, by: r.designating_authority, notice: r.notice_number,
+      return { id: String(r.number), name: place.split('(')[0].split('->')[0].trim().replace(/^(강원|충북|충남|전북|전남|경북|경남|경기|서울|부산|대구|인천|광주|대전|울산|세종)\s+(?=\S)/, '') || `${r.district ?? ''}`, sido: r.province || '', sigungu: r.district || '',
+        addr: place.split('->').pop().trim(), area: Math.round(parseFloat(r.area_km2) * 1000) / 1000 || null, year: r.designated_year, by: r.designating_authority, notice: r.notice_number,
         noticeDate: r.notice_date, reason: hidden(r.designation_reason) ? '' : r.designation_reason, limits: hidden(r.restrictions) ? '' : r.restrictions,
         state: '', surveyed: '', species: [], photos: [], overview: [], manage: [], threat: [] };
     });
