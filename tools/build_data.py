@@ -5,12 +5,13 @@
 담당자용: python tools/build_data.py 보호구역_자료.xlsx --photos 사진 --out 폴더 --internal
 검사만:   python tools/build_data.py 보호구역_자료.xlsx --check
 
-공개용에는 멸종위기종 기록·사진, 지도, 고찰, 지자체 의견이 아예 들어가지 않음
+공개용에는 멸종위기종 기록·사진·문장, 약도, 지자체 의견이 아예 들어가지 않음
 """
 import argparse, json, re
 from datetime import date
 from pathlib import Path
 from form import read_workbook
+from places import locate
 
 ORDER = '서울특별시 부산광역시 대구광역시 인천광역시 광주광역시 대전광역시 울산광역시 세종특별자치시 경기도 강원특별자치도 충청북도 충청남도 전북특별자치도 전라남도 경상북도 경상남도 제주특별자치도'.split()
 HERE = Path(__file__).parent
@@ -49,7 +50,18 @@ def num(v):
         return None
 
 
-def build(book, internal=False, kind=None):
+def registry_advice(reg):
+    miss = [k for k, v, _ in reg['systems'] if v == 'X']
+    shut = [k for k, v, _ in reg['systems'] if v and v != 'X' and not v.startswith('O')]
+    out = [f'{", ".join(miss)} 미등재, 등재 필요'] * bool(miss) + [f'{", ".join(shut)} 등재 여부 확인 필요'] * bool(shut)
+    wrong = [n for n, k in (('명칭', 'name'), ('근거 법령', 'law')) if reg[k] == '불일치']
+    if wrong:
+        out.append(f'토지이음 {"·".join(wrong)} 수정 필요')
+    return {'등재': out} if out else {}
+
+
+def build(book, internal=False, kind=None, zones=None):
+    zones = {k: dict(v) for k, v in (zones or {}).items()}
     secret = matcher(names_file() + [str(r['종명']).strip() for r in book['비공개종'] if r['종명']])
     hide = (lambda s: False) if internal else (lambda s: bool(secret.search(str(s))))
     clean = lambda v: [x for x in split_lines(v) if not hide(x)]
@@ -72,9 +84,11 @@ def build(book, internal=False, kind=None):
                  surveyed=str(r['조사연도']), dates=r['현장조사일'], env=r['대표 환경'], park=r['공원화'], access=r['사람 출입'],
                  overview=clean(r['개요']), manage=clean(r['관리 현황']), threat=clean(r['위협요인']), sign=str(r['표지판 설치']).split(' | ')[0],
                  species=[], photos=[])
-        if internal:
-            s.update(signState=r['표지판 상태'], signNeed=r['표지판 개선 구분'], signHow=r['표지판 개선 내용'],
-                     advice=split_lines(r['고찰 및 제안']))
+        s.update(signState='' if hide(r['표지판 상태']) else r['표지판 상태'], signNeed='' if hide(r['표지판 개선 구분']) else r['표지판 개선 구분'],
+                 signHow=clean(r['표지판 개선 내용']), advice=clean(r['고찰 및 제안']), rec={}, recYear='')
+        zone = zones.get(key) or {}  # 경계가 있으면 그 안쪽 점(2), 없으면 읍·면·동(1)이나 시·군·구(0)의 대략적인 위치
+        s['at'] = zone.pop('at', None) or locate(s['sido'], s['sigungu'], s['addr'])
+        s['zone'] = zone
         sites.append(s); by[key] = s
     for r in book['등재현황']:
         if str(r['번호']) in by:
@@ -82,6 +96,13 @@ def build(book, internal=False, kind=None):
                 'systems': [[k, str(r[k]), '' if hide(r[k + ' 비고']) else r[k + ' 비고']]
                             for k in ('KDPA', 'K-GeoP', 'SEE:REAL', 'V-WORLD', '토지이음', '생태자연도')],
                 'name': r['명칭 일치'], 'law': r['법령 일치']}
+    for r in book['권고사항']:
+        s = by.get(str(r['번호']))
+        if s and not hide(r['내용']):
+            s['rec'].setdefault(r['분류'], []).append(str(r['내용'])); s['recYear'] = str(r['조사연도'])
+    for s in sites:  # 보고서 권고가 없는 곳은 등재현황에서 확인된 것만 알림
+        if not s['recYear'] and s.get('reg'):
+            s['rec'] = registry_advice(s['reg'])
     for r in book['관찰종']:
         if str(r['번호']) in by and (internal or not (r['멸종위기 등급'] or hide(r['종명']))):
             by[str(r['번호'])]['species'].append([r['분류'], str(r['종명']).strip(), r['멸종위기 등급'] if internal else ''])
@@ -113,7 +134,7 @@ def check(book, photos=None):
     bad = []
     ids = [str(r['번호']) for r in book['보호구역']]
     bad += [f'번호가 겹침: {i}' for i in sorted({i for i in ids if ids.count(i) > 1})]
-    for sheet in ('등재현황', '관찰종', '사진', '현장관리지수', '관리효과성', '전문가평가'):
+    for sheet in ('등재현황', '권고사항', '관찰종', '사진', '현장관리지수', '관리효과성', '전문가평가'):
         bad += [f'{sheet}: 보호구역 시트에 없는 번호 {i}' for i in sorted({str(r['번호']) for r in book[sheet]} - set(ids))]
     for r in book['현장관리지수']:
         if num(r['합계']) != num(sum(num(r[k]) or 0 for k in ('표지·인지', '현장관리', '이용압력', '위협요인'))):
@@ -126,16 +147,51 @@ def check(book, photos=None):
     return bad
 
 
+def file_id(key):
+    """주소에 쓰기 쉬운 파일 이름"""
+    return str(key).replace('미부여', 'n')
+
+
+def brief(s):
+    """목록, 지도, 통계에 필요한 것만 추림"""
+    out = {k: s[k] for k in ('id', 'name', 'sido', 'sigungu', 'addr', 'area', 'state', 'surveyed', 'at')}
+    if s.get('reg'):
+        out['r'] = [v for _, v, _ in s['reg']['systems']]
+    if s.get('index'):
+        out['grade'] = s['index']['grade']
+    if s['rec'] or s['signHow']:
+        out['need'] = [k for k in ('등재', '표지판', '경계', '관리') if k in s['rec'] or k == '표지판' and s['signHow']]
+    if s.get('index') or s.get('mee') or s.get('expert'):
+        out['ev'] = 1
+    if s['species']:
+        out['sp'] = '|'.join(dict.fromkeys(x[1] for x in s['species']))
+    pic = next((p for p in s['photos'] if p[2] == '전경'), (s['photos'] or [None])[0])
+    if pic:
+        out['pic'] = pic[0]
+    return out
+
+
 def write(data, out, photos=None):
-    out = Path(out); out.mkdir(parents=True, exist_ok=True)
-    (out / 'site-data.js').write_text('window.WZ_DATA=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + ';\n', 'utf-8')
+    """list.js(모든 곳의 요약)와 site/번호.js(한 곳의 상세)로 나누어 첫 화면이 빨리 뜨게 함"""
+    out = Path(out); (out / 'site').mkdir(parents=True, exist_ok=True)
+    js = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    keep = {file_id(s['id']) + '.js' for s in data['sites']}
+    for f in (out / 'site').glob('*.js'):
+        if f.name not in keep:
+            f.unlink()
+    (out / 'list.js').write_text('window.WZ_LIST=' + js({**data, 'sites': [brief(s) for s in data['sites']]}) + ';\n', 'utf-8')
+    for s in data['sites']:
+        (out / 'site' / (file_id(s['id']) + '.js')).write_text('window.WZ_SITE=' + js(s) + ';\n', 'utf-8')
     if photos:
         from PIL import Image
-        (out / 'photos').mkdir(exist_ok=True)
+        (out / 'photos').mkdir(exist_ok=True); (out / 'thumbs').mkdir(exist_ok=True)
         for s in data['sites']:
+            cover = brief(s).get('pic')
             for f, *_ in s['photos']:
                 im = Image.open(Path(photos) / f).convert('RGB'); im.thumbnail((1000, 1000))
                 im.save(out / 'photos' / f, quality=78)  # EXIF(촬영 위치 등)는 옮기지 않음
+                if f == cover:  # 목록에 쓰는 작은 사진
+                    im.thumbnail((300, 300)); im.save(out / 'thumbs' / f, quality=72)
 
 
 if __name__ == '__main__':
@@ -147,6 +203,7 @@ if __name__ == '__main__':
     problems = check(book, a.photos)
     print('\n'.join(problems) or '점검: 이상 없음')
     if not a.check:
-        d = build(book, a.internal)
+        near = Path(a.out) / 'zones.json'  # build_zones.py가 만든 경계 위치와 대조 결과
+        d = build(book, a.internal, zones=json.loads(near.read_text('utf-8')) if near.exists() else None)
         write(d, a.out, a.photos)
         print(f"{d['kind']}: 보호구역 {len(d['sites'])}, 관찰종 {sum(len(s['species']) for s in d['sites'])}, 사진 {sum(len(s['photos']) for s in d['sites'])}")

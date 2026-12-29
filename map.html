@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>보호구역 지도</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="only light">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/ibm-plex-sans-kr-korean-400-normal.woff2">
+</head>
+<body class="mapbody">
+<main class="mappage">
+  <h1 class="off">보호구역 지도</h1>
+  <form class="mapbar" id="bar" role="search">
+    <input type="search" id="word" list="names" aria-label="보호구역 찾기" placeholder="보호구역 이름이나 지역" autocomplete="off"><datalist id="names"></datalist>
+    <select id="sido" aria-label="시·도"><option value="">전국</option></select>
+    <select id="gu" aria-label="시·군·구"><option value="">시·군·구 전체</option></select>
+    <p id="count" role="status"></p>
+  </form>
+  <div id="map"><p class="wait">지도를 불러오는 중</p></div>
+</main>
+<script src="data/list.js" onerror="0"></script><script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script><script src="assets/map.js"></script>
+<script>
+{
+  WZ.frame('map.html');
+  const $ = id => document.getElementById(id), { esc } = WZ, flat = v => String(v ?? '').replace(/\s/g, '').toLowerCase();
+  WZ.sites().then(async sites => {
+    $('map').textContent = '';
+    const map = await WZ.map($('map'), sites);
+    const opts = m => m.map(([n, c]) => `<option value="${esc(n)}">${esc(n)} (${c})</option>`).join('');
+    $('sido').innerHTML += opts([...WZ.count(sites, 'sido')]);
+    $('names').innerHTML = sites.map(s => `<option value="${esc(s.name)}">${esc(s.addr)}</option>`).join('');
+    const fillGu = () => { $('gu').innerHTML = '<option value="">시·군·구 전체</option>' + ($('sido').value ? opts(WZ.byName(WZ.count(sites.filter(s => s.sido === $('sido').value), 'sigungu'))) : ''); $('gu').disabled = !$('sido').value; };
+    const run = () => {
+      const w = flat($('word').value), sido = $('sido').value, gu = $('gu').value;
+      const hit = sites.filter(s => (!sido || s.sido === sido) && (!gu || s.sigungu === gu) && (!w || flat(s.name + s.addr).includes(w)));
+      $('count').textContent = hit.length ? `${hit.length}곳` : '맞는 보호구역이 없습니다';
+      map.show(hit, true);
+    };
+    $('sido').onchange = () => { fillGu(); run(); }; $('gu').onchange = run;
+    $('word').addEventListener('change', run); $('bar').onsubmit = e => { e.preventDefault(); run(); };
+    $('sido').value = WZ.q.get('sido') || ''; if ($('sido').selectedIndex < 0) $('sido').value = '';
+    fillGu(); $('gu').value = WZ.q.get('gu') || ''; if ($('gu').selectedIndex < 0) $('gu').value = '';
+    if ($('sido').value) run(); else $('count').textContent = `${sites.length}곳`;
+  }).catch(e => { $('map').innerHTML = `<p class="msg err">지도를 불러오지 못했습니다. 새로고침해 주세요. ${esc(e.message)}</p>`; });
+}
+</script>
+</body>
+</html>

@@ -2,67 +2,103 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>야생생물 보호구역 목록</title>
+<title>전국 야생생물 보호구역</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="only light">
 <link rel="stylesheet" href="assets/app.css">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/ibm-plex-sans-kr-korean-400-normal.woff2">
 </head>
 <body>
-<main>
-  <h1>야생생물 보호구역 목록</h1>
-  <p class="note" id="summary">불러오는 중</p>
-  <div class="filters">
+<section class="hero" id="hero">
+  <div class="wrap">
+    <div>
+      <h1>전국 야생생물 보호구역</h1>
+      <p id="summary">불러오는 중</p>
+      <form class="find" id="find" role="search"><input type="search" id="heroWord" aria-label="보호구역 찾기" placeholder="보호구역 이름, 지역, 관찰종" autocomplete="off"><button type="submit">찾기</button></form>
+    </div>
+    <div class="heromap"><div id="map"></div><p>지도를 확대하면 보호구역이 하나씩 보입니다. <a href="map.html" id="bigmap">큰 지도로 보기</a></p></div>
+  </div>
+</section>
+<main id="listTop">
+  <div class="filters" id="filters">
     <div><label for="word">이름, 소재지, 관찰종으로 찾기</label><input type="search" id="word" autocomplete="off"></div>
-    <div><label for="sido">시·도</label><select id="sido"><option value="">전체</option></select></div>
+    <div><label for="sido">시·도</label><select id="sido"><option value="">전국</option></select></div>
+    <div id="guBox"><label for="gu">시·군·구</label><select id="gu"></select></div>
     <div><label for="year">현장조사</label><select id="year"><option value="">전체</option></select></div>
     <div><label for="reg">등재 상태</label><select id="reg"><option value="">전체</option><option value="ok">6개 시스템 모두 등재</option><option value="miss">한 곳 이상 미등재</option></select></div>
+    <div><label for="rec">개선 권고</label><select id="rec"><option value="">전체</option><option>등재</option><option>표지판</option><option>경계</option><option>관리</option></select></div>
   </div>
-  <p class="note" id="count" role="status"></p>
-  <table class="list">
-    <thead><tr><th>보호구역</th><th>시·도</th><th>소재지</th><th class="num">면적(㎢)</th><th>등재</th><th>현장조사</th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
+  <div class="listhead"><h2 id="title">보호구역 목록</h2><p id="count" role="status"></p><button type="button" class="btn" id="clear" hidden>조건 지우기</button></div>
+  <div class="gujump" id="gujump" role="group" aria-label="시·군·구"></div>
+  <div id="rows"></div>
   <nav class="pages" id="pages" aria-label="쪽 이동"></nav>
-  <p class="note">보호구역 정보는 최신이 아니거나 오류가 있을 수 있습니다. 정확한 내용은 해당 지방자치단체에 확인해 주세요. 멸종위기종의 확인 여부와 위치는 이 사이트에 표시하지 않습니다.</p>
 </main>
-<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
+<script src="data/list.js" onerror="0"></script><script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script><script src="assets/map.js"></script>
 <script>
 {
   WZ.frame('index.html');
-  const $ = id => document.getElementById(id), SIZE = 30, keys = ['word', 'sido', 'year', 'reg'];
+  const { esc } = WZ, $ = id => document.getElementById(id), SIZE = 20, keys = ['word', 'sido', 'gu', 'year', 'reg', 'rec'];
   let sites = [], page = 1;
-  const missing = s => s.reg ? s.reg.systems.filter(x => !String(x[1]).startsWith('O')).length : null;
+  const state = v => String(v).startsWith('O') ? '' : v === 'X' ? 'x' : 'q';
+  const missing = s => s.reg ? s.reg.systems.filter(x => state(x[1])).length : null;
   const flat = v => String(v ?? '').replace(/\s/g, '').toLowerCase();
   const text = new Map();
 
+  const item = s => {
+    const m = missing(s), pic = s.pic;
+    return `<li><a href="${WZ.link('site.html', s.id)}">${pic ? `<img loading="lazy" src="${WZ.thumb(pic)}" alt="">` : '<span class="noimg">사진 없음</span>'}
+      <span><strong>${esc(s.name)}</strong>${s.state && s.state !== '지정' ? ` <span class="tag q">${esc(s.state)}</span>` : ''}<em>${esc(s.addr)}${s.surveyed ? `<i>${s.surveyed}년 조사</i>` : ''}</em></span>
+      <span class="num r">${s.area == null ? '면적 미상' : s.area + '㎢'}</span>
+      <span class="rg">${m === null ? '<small>등재 자료 없음</small>' : `<span class="reg6" aria-hidden="true">${s.reg.systems.map(x => `<i class="${state(x[1])}"></i>`).join('')}</span><small>${m ? `6개 중 ${6 - m}개 등재` : '모두 등재'}</small>`}</span>
+      </a><span class="go">${[['등재 현황', 'registry', 1], ['관리 현황', 'basic', s.surveyed], ['관리 평가', 'score', s.ev]].map(([t, k, has]) => `<a href="${WZ.link('site.html', s.id)}#${has ? k : 'field'}"${has ? '' : ' class="none" title="자료가 없어 입력 화면으로 이어집니다"'}>${t}</a>`).join('')}</span></li>`;
+  };
+  function fillGu() {
+    const old = $('gu').value, gus = WZ.byName(WZ.count(sites.filter(s => s.sido === $('sido').value), 'sigungu'));
+    $('gu').innerHTML = '<option value="">전체</option>' + gus.map(([g, c]) => `<option value="${esc(g)}">${esc(g)} (${c})</option>`).join('');
+    $('gu').value = gus.some(x => x[0] === old) ? old : '';
+    $('guBox').hidden = !$('sido').value; $('filters').classList.toggle('nogu', !$('sido').value);
+  }
   function draw() {
     const w = flat($('word').value), f = Object.fromEntries(keys.map(k => [k, $(k).value]));
-    const hit = sites.filter(s => (!w || text.get(s).includes(w)) && (!f.sido || s.sido === f.sido) && (!f.year || s.surveyed === f.year)
-      && (!f.reg || (missing(s) !== null && (missing(s) === 0) === (f.reg === 'ok'))));
-    const last = Math.max(1, Math.ceil(hit.length / SIZE)); page = Math.min(page, last);
-    $('count').textContent = hit.length ? `${hit.length}곳` : '조건에 맞는 보호구역이 없습니다. 검색어를 줄이거나 조건을 전체로 바꿔 보세요.';
-    $('rows').innerHTML = hit.slice((page - 1) * SIZE, page * SIZE).map(s => {
-      const m = missing(s);
-      return `<tr><td><a href="${WZ.link('site.html', s.id)}">${WZ.esc(s.name)}</a>${s.state && s.state !== '지정' ? ` <span class="tag q">${WZ.esc(s.state)}</span>` : ''}</td>
-        <td class="sido">${WZ.esc(s.sido)}</td><td class="wide">${WZ.esc(s.addr)}</td><td class="num">${s.area ?? '-'}</td>
-        <td${m === null ? ' class="none"' : ''}>${m === null ? '-' : m ? `<span class="tag x">미등재 ${m}</span>` : '<span class="tag">모두 등재</span>'}</td><td${s.surveyed ? '' : ' class="none"'}>${s.surveyed ? s.surveyed + '년 조사' : '-'}</td></tr>`;
-    }).join('');
+    const near = sites.filter(s => (!w || text.get(s).includes(w)) && (!f.sido || s.sido === f.sido) && (!f.year || s.surveyed === f.year)
+      && (!f.reg || (missing(s) !== null && (missing(s) === 0) === (f.reg === 'ok')))
+      && (!f.rec || s.need.includes(f.rec)));
+    const hit = near.filter(s => !f.gu || s.sigungu === f.gu);
+    $('title').textContent = f.gu && f.gu !== f.sido ? `${f.sido} ${f.gu}` : f.sido || '보호구역 목록';
+    $('count').innerHTML = `${hit.length}곳` + (f.sido ? ` <a href="map.html?${new URLSearchParams({ sido: f.sido, ...(f.gu && { gu: f.gu }), ...(WZ.demo && { demo: 1 }) })}">지도로 보기</a>` : ''); $('clear').hidden = !keys.some(k => f[k]);
+    const gus = f.sido ? WZ.byName(WZ.count(near, 'sigungu')) : [];
+    $('gujump').innerHTML = gus.length > 1 ? [['', near.length], ...gus].map(([g, c]) => `<button type="button" data-g="${esc(g)}" aria-pressed="${g === f.gu}">${esc(g || '전체')}<span>${c}</span></button>`).join('') : '';
+    const last = f.sido ? 1 : Math.max(1, Math.ceil(hit.length / SIZE)); page = Math.min(page, last);
+    $('rows').innerHTML = !hit.length ? '<p class="empty">조건에 맞는 보호구역이 없습니다. 검색어를 줄이거나 조건을 지워 보세요.</p>'
+      : f.sido ? gus.filter(([g]) => !f.gu || g === f.gu).map(([g, c]) => `<h3 class="group serif">${esc(g)}<span>${c}곳</span></h3><ul class="zones">${hit.filter(s => s.sigungu === g).map(item).join('')}</ul>`).join('')
+      : `<ul class="zones">${hit.slice((page - 1) * SIZE, page * SIZE).map(item).join('')}</ul>`;
     $('pages').innerHTML = last < 2 ? '' : Array.from({ length: last }, (_, i) => `<button type="button"${i + 1 === page ? ' aria-current="page"' : ''}>${i + 1}</button>`).join('');
-    WZ.store.set('filter', { ...f, page });
+    const p = new URLSearchParams(); keys.forEach(k => f[k] && p.set(k, f[k])); if (page > 1) p.set('page', page); if (WZ.demo) p.set('demo', '1');
+    history.replaceState(null, '', location.pathname + (String(p) ? '?' + p : ''));
   }
-  keys.forEach(k => $(k).addEventListener('input', () => { page = 1; draw(); }));
-  $('pages').onclick = e => { if (e.target.matches('button')) { page = +e.target.textContent; draw(); scrollTo(0, 0); } };
+  const toList = () => scrollTo(0, $('listTop').offsetTop - document.querySelector('.top').offsetHeight);
+  keys.forEach(k => $(k).addEventListener('input', () => { page = 1; if (k === 'sido') { $('gu').value = ''; fillGu(); } draw(); }));
+  $('gujump').onclick = e => { const b = e.target.closest('button'); if (b) { $('gu').value = b.dataset.g; draw(); } };
+  $('pages').onclick = e => { if (e.target.matches('button')) { page = +e.target.textContent; draw(); toList(); } };
+  $('clear').onclick = () => { keys.forEach(k => { $(k).value = ''; }); page = 1; fillGu(); draw(); $('word').focus(); };
+  $('find').onsubmit = e => { e.preventDefault(); keys.forEach(k => { $(k).value = ''; }); $('word').value = $('heroWord').value; page = 1; fillGu(); draw(); toList(); };
 
   WZ.sites().then(list => {
     sites = list;
-    sites.forEach(s => text.set(s, flat([s.name, s.sido, s.sigungu, s.addr, ...s.species.map(x => x[1])].join('|'))));
-    $('sido').innerHTML += [...new Set(sites.map(s => s.sido))].filter(Boolean).map(x => `<option>${WZ.esc(x)}</option>`).join('');
+    sites.forEach(s => text.set(s, flat([s.name, s.sido, s.sigungu, s.addr, ...s.species].join('|'))));
+    const by = WZ.count(sites, 'sido'), done = sites.filter(s => s.surveyed).length;
+    $('sido').innerHTML += [...by].map(([x, c]) => `<option value="${esc(x)}">${esc(x)} (${c})</option>`).join('');
     $('year').innerHTML += [...new Set(sites.map(s => s.surveyed))].filter(Boolean).sort().map(y => `<option value="${y}">${y}년 조사</option>`).join('');
-    const done = sites.filter(s => s.surveyed).length;
-    $('summary').textContent = `목록 ${sites.length}곳` + (done ? `, 현장조사를 마친 곳 ${done}곳` : '');
-    $('year').closest('div').hidden = !done; $('reg').closest('div').hidden = !sites.some(s => s.reg);
-    const old = WZ.store.get('filter', {});
-    keys.forEach(k => { if (old[k]) $(k).value = old[k]; if ($(k).selectedIndex === -1) $(k).value = ''; }); page = old.page || 1;
+    $('summary').textContent = `${sites.length}곳의 지정 정보와 등재현황을 봅니다.` + (done ? ` 현장조사를 마친 ${done}곳은 사진과 관찰종도 볼 수 있습니다.` : '');
+    if (!done) $('year').closest('div').hidden = true;
+    if (!sites.some(s => s.reg)) $('reg').closest('div').hidden = true;
+    const g = k => WZ.q.get(k) || '';
+    $('word').value = g('word'); $('sido').value = by.has(g('sido')) ? g('sido') : ''; fillGu();
+    ['gu', 'year', 'reg', 'rec'].forEach(k => { $(k).value = g(k); if ($(k).selectedIndex < 0) $(k).value = ''; }); page = +g('page') || 1;
+    // 지역이나 조건을 고르고 들어오면 목록부터 보여 줌
+    const chosen = keys.some(k => $(k).value) || page > 1; $('hero').hidden = chosen;
     draw();
+    if (!chosen) WZ.map($('map'), sites).catch(() => { $('map').innerHTML = '<p class="wait">지도를 불러오지 못했습니다. 새로고침해 주세요.</p>'; });
   }).catch(e => { $('summary').textContent = '목록을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요. ' + e.message; });
 }
 </script>

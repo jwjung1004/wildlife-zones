@@ -3,7 +3,7 @@
 const WZ = (() => {
   const cfg = window.WZ_CONFIG, q = new URLSearchParams(location.search);
   const demo = q.get('demo') === '1', local = demo || cfg.review;
-  const internal = () => window.WZ_DATA?.kind === 'internal';
+  const internal = () => window.WZ_LIST?.kind === 'internal';
   const SYSTEMS = ['KDPA', 'K-GeoP', 'SEE:REAL', 'V-WORLD', '토지이음', '생태자연도'];
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,17 +58,27 @@ const WZ = (() => {
 
   // ---- 자료 ----
   const script = src => new Promise(r => { const s = document.createElement('script'); s.src = src; s.onload = () => r(true); s.onerror = () => r(false); document.head.append(s); });
-  async function sites() {
-    if (await script(demo ? 'data/example/site-data.js' : 'data/site-data.js') && window.WZ_DATA) return window.WZ_DATA.sites;
-    if (local) throw new Error('자료 파일(data/site-data.js)이 없습니다');
+  const dir = demo ? 'data/example/' : 'data/';
+  let loading;
+  const sites = () => loading ??= load().catch(e => { loading = null; throw e; });
+  async function load() {
+    if (window.WZ_LIST && !demo || await script(dir + 'list.js') && window.WZ_LIST) {
+      return window.WZ_LIST.sites.map(s => ({ ...s, reg: s.r && { systems: s.r.map((v, i) => [SYSTEMS[i], v, '']) }, species: s.sp ? s.sp.split('|') : [], need: s.need || [] }));
+    }
+    if (local) throw new Error('자료 파일(data/list.js)이 없습니다');
     const rows = await all('sites', 'number,province,district,location_kdpa,area_km2,designated_year,designating_authority,notice_number,notice_date,designation_reason,restrictions,note', 'number');
     return rows.map(r => {
       const place = String(r.location_kdpa ?? '');
       return { id: String(r.number), name: place.split('(')[0].split('->')[0].trim().replace(/^(강원|충북|충남|전북|전남|경북|경남|경기|서울|부산|대구|인천|광주|대전|울산|세종)\s+(?=\S)/, '') || `${r.district ?? ''}`, sido: r.province || '', sigungu: r.district || '',
         addr: place.split('->').pop().trim(), area: Math.round(parseFloat(r.area_km2) * 1000) / 1000 || null, year: r.designated_year, by: r.designating_authority, notice: r.notice_number,
         noticeDate: r.notice_date, reason: hidden(r.designation_reason) ? '' : r.designation_reason, limits: hidden(r.restrictions) ? '' : r.restrictions,
-        state: '', surveyed: '', species: [], photos: [], overview: [], manage: [], threat: [] };
+        state: '', surveyed: '', species: [], need: [], photos: [], overview: [], manage: [], threat: [] };
     });
+  }
+  // 한 곳의 상세 자료. 파일이 없으면 목록의 내용으로 보여 줌
+  async function site(id) {
+    if (/^[\w-]+$/.test(String(id).replace('미부여', 'n')) && await script(`${dir}site/${String(id).replace('미부여', 'n')}.js`) && window.WZ_SITE?.id === id) return window.WZ_SITE;
+    return (await sites()).find(s => s.id === id);
   }
   async function registration(id) {
     if (local || !/^\d+$/.test(id)) return null;
@@ -92,15 +102,50 @@ const WZ = (() => {
   }
 
   // ---- 화면 공통 ----
+  const list = (sido, gu) => { const p = new URLSearchParams(); if (sido) p.set('sido', sido); if (gu) p.set('gu', gu); if (demo) p.set('demo', '1'); return 'index.html?' + p; };
+  const count = (rows, key) => { const m = new Map(); rows.forEach(s => s[key] && m.set(s[key], (m.get(s[key]) || 0) + 1)); return m; };
+  const byName = m => [...m].sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+
   function frame(here) {
-    const items = [['index.html', '보호구역 목록'], ['management-status-form.html', '현장조사 입력'], ['biota-form.html', '생물상 입력'], ['mee-form.html', '관리효과성 평가'], ['stats.html', '통계'], ['law.html', '관련 법령'], ['download.html', '내려받기']];
-    document.body.insertAdjacentHTML('afterbegin', `<header class="top"><div><a href="${link('index.html')}">야생생물 보호구역 정보시스템</a>${items.map(([h, t]) => `<a href="${/stats|law|download/.test(h) ? h : link(h)}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div></header>`);
+    const a = ([h, t]) => `<a href="${link(h)}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`;
+    const input = [['management-status-form.html', '현장조사 입력'], ['biota-form.html', '생물상 입력'], ['mee-form.html', '관리효과성 평가']];
+    document.body.insertAdjacentHTML('afterbegin', `<header class="top"><div class="wrap"><a class="brand" href="${link('index.html')}">야생생물 보호구역</a>
+      <button type="button" id="regionBtn" class="caret" aria-expanded="false" aria-controls="region">시·도 선택</button>
+      <button type="button" id="menuBtn" aria-expanded="false" aria-controls="menu">메뉴</button>
+      <nav id="menu" aria-label="주요 메뉴">${a(['index.html', '목록'])}${a(['map.html', '지도'])}<div class="sub"><button type="button" class="caret" aria-expanded="false"${input.some(x => x[0] === here) ? ' aria-current="true"' : ''}>조사 입력</button><div hidden>${input.map(a).join('')}</div></div>${[['stats.html', '통계'], ['law.html', '관련 법령'], ['download.html', '내려받기']].map(a).join('')}</nav></div>
+      <div class="region" id="region" hidden><div class="wrap"><div class="sidos" role="group" aria-label="시·도"></div><div id="gus" aria-live="polite"></div></div></div></header>`
+      + (demo ? '<div class="banner"><div class="wrap">예시 화면입니다. 보호구역, 관찰종, 점수는 모두 지어낸 값이며 입력한 내용은 이 기기에만 저장됩니다.</div></div>'
+        : cfg.review ? '<div class="banner"><div class="wrap">검토용 화면입니다. 입력한 내용은 서버로 보내지 않고 이 기기에만 저장합니다.</div></div>' : ''));
+    document.body.insertAdjacentHTML('beforeend', '<footer class="foot"><div class="wrap"><p>보호구역 정보는 최신이 아니거나 오류가 있을 수 있습니다. 정확한 내용은 해당 지방자치단체에 확인해 주세요. 멸종위기종의 확인 여부와 위치는 이 사이트에 표시하지 않습니다.</p></div></footer>');
+    const $ = id => document.getElementById(id), sub = document.querySelector('.sub'), subBtn = sub.querySelector('button');
+    const set = (btn, open, show) => { btn.setAttribute('aria-expanded', open); show(open); };
+    const region = o => set($('regionBtn'), o, v => { $('region').hidden = !v; }), menu = o => set($('menuBtn'), o, v => $('menu').classList.toggle('open', v)), subm = o => set(subBtn, o, v => { sub.lastElementChild.hidden = !v; });
+    const isOpen = b => b.getAttribute('aria-expanded') === 'true', closeAll = () => { region(false); menu(false); subm(false); };
+    let rows = null;
+    const pick = name => {
+      const gus = byName(count(rows.filter(s => s.sido === name), 'sigungu')), n = rows.filter(s => s.sido === name).length;
+      document.querySelectorAll('.sidos button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === name));
+      $('gus').innerHTML = `<h2>${esc(name)}</h2><div class="gus">${gus.map(([g, c]) => `<a href="${esc(list(name, g))}">${esc(g)}<span>${c}</span></a>`).join('')}</div><a class="goall" href="${esc(list(name))}">${esc(name)} ${n}곳 모두 보기</a>`;
+    };
+    $('regionBtn').onclick = async () => {
+      const o = !isOpen($('regionBtn')); closeAll(); region(o);
+      if (!o || rows) return;
+      $('gus').innerHTML = '<p>불러오는 중</p>';
+      try {
+        rows = await sites();
+        document.querySelector('.sidos').innerHTML = [...count(rows, 'sido')].map(([n, c]) => `<button type="button" data-s="${esc(n)}" aria-pressed="false">${esc(n)}<span>${c}</span></button>`).join('');
+        const now = q.get('sido'); pick(rows.some(s => s.sido === now) ? now : rows[0].sido);
+      } catch (e) { rows = null; $('gus').innerHTML = `<p>지역 목록을 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요. ${esc(e.message)}</p>`; }
+    };
+    document.querySelector('.sidos').onclick = e => { const b = e.target.closest('button'); if (b) { pick(b.dataset.s); if (matchMedia('(max-width:720px)').matches) $('gus').scrollIntoView({ block: 'nearest' }); } };
+    $('menuBtn').onclick = () => { const o = !isOpen($('menuBtn')); closeAll(); menu(o); };
+    subBtn.onclick = () => { const o = !isOpen(subBtn); closeAll(); subm(o); };
+    document.addEventListener('click', e => { if (!e.target.closest('.top')) closeAll(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const b = isOpen($('regionBtn')) ? $('regionBtn') : isOpen(subBtn) ? subBtn : isOpen($('menuBtn')) ? $('menuBtn') : null; closeAll(); b?.focus(); } });
     const m = document.querySelector('main');
-    if (demo) m.insertAdjacentHTML('afterbegin', '<p class="banner demo">예시 화면입니다. 보호구역, 관찰종, 점수는 모두 지어낸 값이며 입력한 내용은 이 기기에만 저장됩니다.</p>');
-    else if (cfg.review) m.insertAdjacentHTML('afterbegin', '<p class="banner demo">검토용 화면입니다. 입력한 내용은 서버로 보내지 않고 이 기기에만 저장합니다.</p>');
     if (!local && store.get('queue', []).length) {
       m.insertAdjacentHTML('afterbegin', `<div class="msg" id="pending">보내지 못한 기록이 ${store.get('queue', []).length}건 있습니다. <button class="btn" type="button">지금 보내기</button></div>`);
-      const p = document.getElementById('pending');
+      const p = $('pending');
       p.querySelector('button').onclick = async e => {
         e.target.disabled = true;
         try { const n = await flush(); p.textContent = `${n}건을 보냈습니다.`; }
@@ -108,5 +153,7 @@ const WZ = (() => {
       };
     }
   }
-  return { esc, link, today, hidden, internal, sites, registration, records, save, store, frame, demo, local, q, SYSTEMS };
+  const photo = f => dir + 'photos/' + encodeURIComponent(f), thumb = f => dir + 'thumbs/' + encodeURIComponent(f);
+  const cover = s => (s.photos.find(p => p[2] === '전경') || s.photos[0])?.[0];
+  return { esc, link, list, count, byName, photo, thumb, cover, today, hidden, internal, sites, site, all, registration, records, save, store, frame, demo, local, q, SYSTEMS };
 })();

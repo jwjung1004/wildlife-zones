@@ -5,7 +5,7 @@ function wzForm({ table, fields, title, collect, extraDraft, restoreExtra, onCha
   // 선택지는 [저장 값, 화면 글자, 점수]. 저장 값은 기존 서버 자료와 같게 둠
   const opt = o => Array.isArray(o) ? o : [o, o];
   const draw = f => {
-    if (f.head) return `<h2 style="margin-top:32px">${f.head}</h2>`;
+    if (f.head) return `<h2>${f.head}</h2>`;
     if (f.html) return f.html;
     if (f.radio || f.check) {
       const type = f.radio ? 'radio' : 'checkbox';
@@ -14,7 +14,7 @@ function wzForm({ table, fields, title, collect, extraDraft, restoreExtra, onCha
     const attr = `id="${f.id}" data-field="${f.id}"`;
     return `<div><label for="${f.id}">${f.label}</label>${f.area ? `<textarea ${attr}></textarea>` : `<input type="${f.type || 'text'}" ${attr}${f.type === 'number' ? ' min="0" inputmode="numeric"' : ''}${f.hint ? ` placeholder="${esc(f.hint)}"` : ''}${f.list ? ` list="${f.list}"` : ''} autocomplete="off">`}</div>`;
   };
-  main.insertAdjacentHTML('beforeend', `<h1>${title}</h1><div id="msg" role="status"></div><form class="card form" novalidate>
+  main.insertAdjacentHTML('beforeend', `<h1>${title}</h1><div id="msg" role="status"></div><form class="form" novalidate>
     <label for="siteWord">보호구역</label><input type="search" id="siteWord" placeholder="이름이나 지역으로 찾기" autocomplete="off">
     <select id="site" style="margin-top:8px" aria-label="보호구역 고르기"><option value="">보호구역을 고르세요</option></select>
     ${fields.map(draw).join('')}
