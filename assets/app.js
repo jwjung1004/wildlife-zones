@@ -1,0 +1,112 @@
+// 모든 화면이 함께 쓰는 기능: 자료 읽기, 저장, 임시 보관, 비공개 처리
+'use strict';
+const WZ = (() => {
+  const cfg = window.WZ_CONFIG, q = new URLSearchParams(location.search);
+  const demo = q.get('demo') === '1', local = demo || cfg.review;
+  const internal = () => window.WZ_DATA?.kind === 'internal';
+  const SYSTEMS = ['KDPA', 'K-GeoP', 'SEE:REAL', 'V-WORLD', '토지이음', '생태자연도'];
+
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const link = (page, id) => { const p = new URLSearchParams(); if (id != null) p.set('id', id); if (demo) p.set('demo', '1'); const s = p.toString(); return page + (s ? '?' + s : ''); };
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+
+  // 멸종위기종 이름이 든 글은 공개 화면에 내보내지 않음. 한 글자 이름은 따로 떨어져 있을 때만 봄
+  const names = window.WZ_PROTECTED || [];
+  const long = names.filter(n => n.length > 1).sort((a, b) => b.length - a.length).map(n => (n === '조롱이' ? '(?<!황)' : '') + n);
+  const short = names.filter(n => n.length === 1);
+  const secret = new RegExp(`${long.join('|')}|(?<![가-힣])(?:${short.join('|')})(?:외|이|가|은|는|을|를|와|과|의|도|류|등)?(?![가-힣])|멸종\\s*위기`);
+  const hidden = s => !internal() && secret.test(String(s ?? ''));
+
+  // ---- 서버 ----
+  async function rest(path, opt = {}) {
+    const r = await fetch(`${cfg.url}/rest/v1/${path}`, { ...opt, headers: { apikey: cfg.key, Authorization: 'Bearer ' + cfg.key, 'Content-Type': 'application/json', ...opt.headers } });
+    if (!r.ok) { const e = new Error((await r.json().catch(() => ({}))).message || '서버 응답 ' + r.status); e.status = r.status; throw e; }
+    return opt.method === 'POST' ? null : r.json();
+  }
+  async function all(table, cols, order) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const part = await rest(`${table}?select=${cols}&order=${order}&limit=1000&offset=${from}`);
+      out.push(...part); if (part.length < 1000) return out;
+    }
+  }
+
+  // ---- 이 기기에 보관 ----
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem('wz-' + k)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('wz-' + k, JSON.stringify(v)); return true; } catch { return false; } },
+    del(k) { try { localStorage.removeItem('wz-' + k); } catch { /* 저장소를 쓸 수 없음 */ } }
+  };
+  const box = local ? (demo ? 'demo' : 'review') : 'queue';
+
+  async function save(table, rows) {
+    const keep = () => store.set(box, [...store.get(box, []), { table, rows, at: Date.now() }]);
+    if (local) { if (!keep()) throw new Error('이 브라우저에 저장할 수 없습니다'); return 'local'; }
+    try { await rest(table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(rows) }); return 'server'; }
+    catch (e) { if (e.status) throw e; if (!keep()) throw new Error('연결이 끊겼고 이 기기에도 보관하지 못했습니다'); return 'queued'; }
+  }
+  async function flush() {
+    if (local) return 0;
+    let n = 0;
+    while (store.get('queue', []).length) {
+      const [first, ...rest_] = store.get('queue', []);
+      await rest(first.table, { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(first.rows) });
+      store.set('queue', rest_); n++;
+    }
+    return n;
+  }
+
+  // ---- 자료 ----
+  const script = src => new Promise(r => { const s = document.createElement('script'); s.src = src; s.onload = () => r(true); s.onerror = () => r(false); document.head.append(s); });
+  async function sites() {
+    if (await script(demo ? 'data/example/site-data.js' : 'data/site-data.js') && window.WZ_DATA) return window.WZ_DATA.sites;
+    if (local) throw new Error('자료 파일(data/site-data.js)이 없습니다');
+    const rows = await all('sites', 'number,province,district,location_kdpa,area_km2,designated_year,designating_authority,notice_number,notice_date,designation_reason,restrictions,note', 'number');
+    return rows.map(r => {
+      const place = String(r.location_kdpa ?? '');
+      return { id: String(r.number), name: place.split('(')[0].split('->')[0].trim() || `${r.district ?? ''}`, sido: r.province || '', sigungu: r.district || '',
+        addr: place.split('->').pop().trim(), area: parseFloat(r.area_km2) || null, year: r.designated_year, by: r.designating_authority, notice: r.notice_number,
+        noticeDate: r.notice_date, reason: hidden(r.designation_reason) ? '' : r.designation_reason, limits: hidden(r.restrictions) ? '' : r.restrictions,
+        state: '', surveyed: '', species: [], photos: [], overview: [], manage: [], threat: [] };
+    });
+  }
+  async function registration(id) {
+    if (local || !/^\d+$/.test(id)) return null;
+    const [r] = await rest(`site_registration?select=*&site_number=eq.${id}&limit=1`);
+    if (!r) return null;
+    const note = (...k) => k.map(x => r[x]).filter(x => x && !hidden(x)).join(' / ');
+    return { systems: [['kdpa_registered', note('kdpa_issue')], ['kgeop_registered', note('kgeop_name_issue')], ['seereal_registered', note('seereal_name_issue')],
+      ['vworld_registered', note('vworld_theme_map', 'vworld_issue')], ['toojieum_registered', note('toojieum_name_issue')], ['ecobank_registered', note('ecobank_issue')]]
+      .map(([k, n], i) => [SYSTEMS[i], r[k] || '', n]) };
+  }
+  // 현장에서 올린 기록. 담당자 이름·연락처와 조사자 이름은 요청하지 않음
+  const COLS = {
+    management_status: 'survey_date,surveyor_type,rep_env,signage_present,signage_condition,env_mgmt,park_level,internal_land_use_intensity,external_land_use_change,invasive_species_status,invasive_species_names,human_access_level,disaster_type,illegal_activity_type,overall_note',
+    management_effectiveness: 'survey_date,total_score,c1_ordinance,c2_plan,c3_monitoring,c4_budget,c5_staff,c6_land,c7_cooperation,c8_resident_support,c9_awareness,c10_core_goal',
+    biota_survey: 'survey_date,species_name,individual_count,note'
+  };
+  async function records(table, id) {
+    if (local) return store.get(box, []).filter(x => x.table === table).flatMap(x => x.rows).filter(r => String(r.site_number) === id).reverse();
+    if (!/^\d+$/.test(id)) return [];
+    return rest(`${table}?select=${COLS[table]}&site_number=eq.${id}&order=survey_date.desc.nullslast&limit=500`);
+  }
+
+  // ---- 화면 공통 ----
+  function frame(here) {
+    const items = [['index.html', '보호구역 목록'], ['management-status-form.html', '현장조사 입력'], ['biota-form.html', '생물상 입력'], ['mee-form.html', '관리효과성 평가'], ['stats.html', '통계'], ['law.html', '관련 법령'], ['download.html', '내려받기']];
+    document.body.insertAdjacentHTML('afterbegin', `<header class="top"><div><a href="${link('index.html')}">야생생물 보호구역 정보시스템</a>${items.map(([h, t]) => `<a href="${/stats|law|download/.test(h) ? h : link(h)}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</div></header>`);
+    const m = document.querySelector('main');
+    if (demo) m.insertAdjacentHTML('afterbegin', '<p class="banner demo">예시 화면입니다. 보호구역, 관찰종, 점수는 모두 지어낸 값이며 입력한 내용은 이 기기에만 저장됩니다.</p>');
+    else if (cfg.review) m.insertAdjacentHTML('afterbegin', '<p class="banner demo">검토용 화면입니다. 입력한 내용은 서버로 보내지 않고 이 기기에만 저장합니다.</p>');
+    if (!local && store.get('queue', []).length) {
+      m.insertAdjacentHTML('afterbegin', `<div class="msg" id="pending">보내지 못한 기록이 ${store.get('queue', []).length}건 있습니다. <button class="btn" type="button">지금 보내기</button></div>`);
+      const p = document.getElementById('pending');
+      p.querySelector('button').onclick = async e => {
+        e.target.disabled = true;
+        try { const n = await flush(); p.textContent = `${n}건을 보냈습니다.`; }
+        catch (x) { p.className = 'msg err'; p.textContent = '보내지 못했습니다. 기록은 이 기기에 남아 있습니다. ' + x.message; }
+      };
+    }
+  }
+  return { esc, link, today, hidden, internal, sites, registration, records, save, store, frame, demo, local, q, SYSTEMS };
+})();

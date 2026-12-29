@@ -4,224 +4,100 @@
 <meta charset="UTF-8">
 <title>보호구역 상세정보</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #f7f8fa; }
-  a.back { color: #2f6f4f; text-decoration: none; font-size: 14px; }
-  h1 { font-size: 20px; margin: 10px 0; }
-  .basic-card { background: white; padding: 16px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px; }
-  .btn-row { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
-  .btn-row button { padding: 10px 18px; border: 1px solid #2f6f4f; background: white; color: #2f6f4f; border-radius: 6px; cursor: pointer; font-size: 14px; }
-  .btn-row button.active { background: #2f6f4f; color: white; }
-  .field-btn { display: inline-block; margin-bottom: 14px; padding: 9px 16px; background: #d98c2f; color: white; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; }
-  .section { display: none; background: white; padding: 16px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-  .section.visible { display: block; }
-  table.kv { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-  table.kv th { text-align: left; width: 180px; background: #f0f7f2; padding: 8px; font-size: 13px; vertical-align: top; border-bottom: 1px solid #eee; }
-  table.kv td { padding: 8px; font-size: 13px; border-bottom: 1px solid #eee; }
-  .record-title { font-weight: bold; margin: 16px 0 6px; color: #2f6f4f; font-size: 14px; }
-  .empty { color: #999; padding: 20px; text-align: center; }
-  .warning-banner { background: #fff8e1; border: 1px solid #ffe08a; color: #7a5c00; padding: 12px 16px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; }
-</style>
+<link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
-
-<a class="back" href="index.html">&larr; 목록으로</a>
-<h1 id="siteTitle">불러오는 중...</h1>
-
-<div class="warning-banner">
-  ⚠️ 각 보호구역의 정보는 현행화되지 않았거나 오류가 있을 수 있습니다. 정확한 정보는 해당 지자체에 확인하시기 바랍니다.
-</div>
-
-<div class="basic-card" id="basicInfo"></div>
-
-<div class="btn-row">
-  <button id="btnReg" class="active" onclick="showSection('reg')">등재 현황</button>
-  <button id="btnStatus" onclick="showSection('status')">관리 현황 조사</button>
-  <button id="btnMee" onclick="showSection('mee')">관리 효과성 평가</button>
-  <button id="btnBiota" onclick="showSection('biota')">생물상 조사</button>
-</div>
-
-<div id="secReg" class="section visible"></div>
-<div id="secStatus" class="section"></div>
-<div id="secMee" class="section"></div>
-<div id="secBiota" class="section"></div>
-
+<main>
+  <p class="note" id="place"></p>
+  <h1 id="name">불러오는 중</h1>
+  <div id="body"></div>
+  <dialog id="view" aria-label="사진 크게 보기"><img id="big" alt=""><div class="bar"><p id="cap"></p><button class="btn" id="prev">이전</button><button class="btn" id="next">다음</button><button class="btn main" id="close">닫기</button></div></dialog>
+</main>
+<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
 <script>
-const SUPABASE_URL = "https://tutxcagkhybttkrzvoso.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_DaKIBL4qkkjOmg26rEYrxQ_LkYnXkQY";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+{
+  WZ.frame();
+  const { esc } = WZ, $ = id => document.getElementById(id), id = WZ.q.get('id');
+  const kv = rows => `<table class="kv">${rows.filter(r => r[1] || r[1] === 0).map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
+  const paras = (t, a) => a?.length ? `<h3>${t}</h3>${a.map(x => `<p style="margin:4px 0">${esc(x)}</p>`).join('')}` : '';
+  const bars = rows => `<div class="bars">${rows.map(([n, v, max]) => `<span>${n}</span><i><b style="width:${v == null ? 0 : Math.max(0, v / max * 100)}%"></b></i><span class="num">${v == null ? '미응답' : `${v}/${max}`}</span>`).join('')}</div>`;
+  const card = (key, title, html) => `<section class="card" id="${key}"><h2>${title}</h2>${html}</section>`;
+  const MEE = ['조례 제정', '세부계획 수립', '모니터링', '예산 확보', '전담 인력', '사유지 관리', '이해관계자 협력', '주민지원', '이해관계자 인식', '핵심 관리목표 상태'];
 
-const params = new URLSearchParams(location.search);
-const siteId = params.get('id');
+  function regHtml(r) {
+    if (!r) return '<p class="note">등재현황 자료가 없습니다.</p>';
+    const tag = v => String(v).startsWith('O') ? '<span class="tag">등재</span>' : v === 'X' ? '<span class="tag x">미등재</span>' : `<span class="tag q">${esc(v || '확인 필요')}</span>`;
+    return `<div class="systems">${r.systems.map(([n, v, note]) => `<div><strong>${esc(n)}</strong> ${tag(v)}${note ? `<p>${esc(note)}</p>` : ''}</div>`).join('')}</div>`
+      + (r.name || r.law ? `<p class="note">토지이음 기준 보호구역 명칭 ${esc(r.name || '확인 필요')}, 근거 법령 ${esc(r.law || '확인 필요')}</p>` : '');
+  }
 
-function kv(label, value) {
-  return `<tr><th>${label}</th><td>${(value === null || value === undefined || value === '') ? '-' : value}</td></tr>`;
+  function speciesHtml(list) {
+    if (!list.length) return '<p class="note">등록된 관찰종이 없습니다.</p>';
+    const by = {};
+    list.forEach(([c, n, g]) => (by[c] ??= new Map()).set(n, g));
+    return Object.entries(by).map(([c, m]) => `<h3>${esc(c)} ${m.size}종</h3><ul class="species">${[...m].sort((a, b) => a[0].localeCompare(b[0], 'ko')).map(([n, g]) => `<li>${esc(n)}${g ? ` <span class="tag x">${esc(g)}</span>` : ''}</li>`).join('')}</ul>`).join('');
+  }
+
+  function gallery(s) {
+    const el = $('photos'), dir = WZ.demo ? 'data/example/photos/' : 'data/photos/';
+    let kind = '', shown = [], at = 0;
+    const kinds = [...new Set(s.photos.map(p => p[2]))];
+    const draw = () => {
+      shown = s.photos.filter(p => !kind || p[2] === kind);
+      el.querySelector('.photos').innerHTML = shown.map((p, i) => `<button type="button" data-i="${i}"><img loading="lazy" src="${dir + encodeURIComponent(p[0])}" alt=""><span>${esc(p[1])}</span></button>`).join('');
+      el.querySelectorAll('.chips button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === kind));
+    };
+    const open = i => { at = (i + shown.length) % shown.length; $('big').src = dir + encodeURIComponent(shown[at][0]); $('big').alt = shown[at][1]; $('cap').textContent = `${shown[at][1]} (${at + 1}/${shown.length})`; if (!$('view').open) $('view').showModal(); };
+    if (kinds.length > 1) el.insertAdjacentHTML('beforeend', `<div class="chips">${['', ...kinds].map(k => `<button type="button" data-k="${esc(k)}">${esc(k || '전체')}</button>`).join('')}</div>`);
+    el.insertAdjacentHTML('beforeend', '<div class="photos"></div>');
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('k' in b.dataset) { kind = b.dataset.k; draw(); } else open(+b.dataset.i); });
+    $('prev').onclick = () => open(at - 1); $('next').onclick = () => open(at + 1); $('close').onclick = () => $('view').close();
+    $('view').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') open(at - 1); if (e.key === 'ArrowRight') open(at + 1); });
+    draw();
+  }
+
+  async function field(s) {
+    const el = $('fieldRecords');
+    try {
+      const [st, mee, bio] = await Promise.all(['management_status', 'management_effectiveness', 'biota_survey'].map(t => WZ.records(t, s.id)));
+      const when = r => esc(r.survey_date || '날짜 없음'), safe = v => WZ.hidden(v) ? '' : v;
+      const soft = v => String(v ?? '').replace('불량', '미흡').replace('불법 출입', '제한구역 출입');
+      const seen = bio.filter(r => !WZ.hidden(r.species_name) && !WZ.hidden(r.note));
+      el.innerHTML = (st.map(r => `<h3>현장조사 ${when(r)} ${esc(r.surveyor_type || '')}</h3>` + kv([['대표 환경', r.rep_env], ['표지판', r.signage_present], ['표지판 상태', soft(r.signage_condition)], ['환경 관리', soft(r.env_mgmt)], ['공원화', r.park_level], ['내부 토지이용', r.internal_land_use_intensity], ['외부 토지이용 변화', r.external_land_use_change], ['생태계교란종', [r.invasive_species_status, r.invasive_species_names].filter(Boolean).join(' ')], ['사람 출입', r.human_access_level], ['재해', r.disaster_type], ['인위적 행위', soft(r.illegal_activity_type)], ['종합 비고', safe(r.overall_note)]])).join('')
+        + mee.map(r => `<h3>관리효과성 평가 ${when(r)}, ${r.total_score ?? '-'}점/50점</h3>` + kv(['c1_ordinance', 'c2_plan', 'c3_monitoring', 'c4_budget', 'c5_staff', 'c6_land', 'c7_cooperation', 'c8_resident_support', 'c9_awareness', 'c10_core_goal'].map((k, i) => [MEE[i], r[k]]))).join('')
+        + (seen.length ? '<h3>생물상 조사</h3>' + kv(seen.map(r => [when(r), [r.species_name, r.individual_count != null ? r.individual_count + '개체' : '', r.note].filter(Boolean).join(', ')])) : '')) || '<p class="note">아직 올라온 기록이 없습니다.</p>';
+    } catch (e) { el.innerHTML = `<p class="msg err">현장 기록을 불러오지 못했습니다. ${esc(e.message)}</p>`; }
+  }
+
+  WZ.sites().then(async list => {
+    const s = list.find(x => x.id === id);
+    if (!s) { $('name').textContent = '보호구역을 찾을 수 없습니다'; $('body').innerHTML = `<p><a href="${WZ.link('index.html')}">목록에서 다시 고르기</a></p>`; return; }
+    document.title = s.name + ' 야생생물 보호구역';
+    $('place').textContent = [s.sido, s.sigungu !== s.sido && s.sigungu].filter(Boolean).join(' ');
+    $('name').textContent = s.name;
+    const parts = [['basic', '기본정보'], ['registry', '등재현황']];
+    if (s.photos.length) parts.push(['photos', '사진']);
+    parts.push(['species', '관찰종목록']);
+    if (s.index || s.mee || s.expert) parts.push(['score', '관리 평가']);
+    if (WZ.internal() && s.advice?.length) parts.push(['advice', '고찰 및 제안']);
+    parts.push(['field', '현장 기록']);
+    const html = {
+      basic: () => `<div class="two"><div>${kv([['소재지', s.addr], ['지정면적', s.area != null ? s.area + '㎢' : ''], ['최초 지정연도', s.year], ['지정권자', s.by], ['최근 고시', [s.notice, s.noticeDate].filter(Boolean).join(', ')], ['지정 사유', s.reason], ['제한사항', s.limits], ['상태', s.state]])}</div>
+        <div>${kv([['현장조사', s.surveyed ? `${s.surveyed}년, ${s.dates}` : ''], ['대표 환경', s.env], ['공원화', s.park], ['사람 출입', s.access], ['표지판', s.sign], ['표지판 상태', s.signState], ['개선 구분', s.signNeed], ['개선 내용', s.signHow]])}</div></div>${paras('개요', s.overview)}${paras('관리 현황', s.manage)}${paras('위협요인', s.threat)}`,
+      registry: () => regHtml(s.reg), photos: () => '',
+      species: () => speciesHtml(s.species) + (WZ.internal() ? '' : '<p class="note">멸종위기종은 확인 여부와 관계없이 이 목록에 넣지 않습니다.</p>'),
+      score: () => (s.index ? `<h3>현장 관리지수(${s.index.year})</h3><p class="big">${s.index.total}<small>점/65점, ${esc(s.index.grade)}</small></p>${bars([['표지·인지', 20], ['현장관리', 10], ['이용압력', 20], ['위협요인', 15]].map(([n, m], i) => [n, s.index.parts[i], m]))}<p class="note">1회 현지조사 기록으로 계산한 참고 지표이며 행정 판단의 근거로 쓰지 않습니다.</p>` : '')
+        + (s.mee ? `<h3>지자체 관리효과성(${s.mee.year}, 자체평가)</h3><p class="big">${s.mee.total}<small>점/50점</small></p>${bars(MEE.map((n, i) => [n, s.mee.scores[i], 5]))}${s.mee.opinion ? `<p>지자체 의견: ${esc(s.mee.opinion)}</p>` : ''}` : '')
+        + (s.expert ? `<h3>전문가 관리효과성(${s.expert.year})</h3><p class="big">${s.expert.total}<small>점, 분야별 평균</small></p>${kv(['조류', '포유류', '식물'].map((n, i) => [n, s.expert.parts[i] == null ? '' : s.expert.parts[i] + '점']))}<p class="note">1차년도 평가표는 긍정 점수에서 부정 점수를 뺀 값으로, 2차년도 50점 만점 평가와 비교할 수 없습니다.</p>` : ''),
+      advice: () => paras('', s.advice).replace('<h3></h3>', ''),
+      field: () => `<p><a class="btn main" href="${WZ.link('management-status-form.html', s.id)}">현장조사 입력</a> <a class="btn" href="${WZ.link('biota-form.html', s.id)}">생물상 입력</a> <a class="btn" href="${WZ.link('mee-form.html', s.id)}">관리효과성 평가</a></p><div id="fieldRecords"><p class="note">불러오는 중</p></div>`
+    };
+    $('body').innerHTML = `<nav class="jump" aria-label="이 화면의 항목">${parts.map(([k, t]) => `<a href="#${k}">${t}</a>`).join('')}</nav>` + parts.map(([k, t]) => card(k, t, html[k]())).join('');
+    if (s.photos.length) gallery(s);
+    field(s);
+    if (!s.reg) WZ.registration(s.id).then(r => { if (r) $('registry').innerHTML = '<h2>등재현황</h2>' + regHtml(r); }).catch(() => {});
+  }).catch(e => { $('name').textContent = '자료를 불러오지 못했습니다'; $('body').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; });
 }
-
-function showSection(name) {
-  document.querySelectorAll('.section').forEach(s => s.classList.remove('visible'));
-  document.querySelectorAll('.btn-row button').forEach(b => b.classList.remove('active'));
-  document.getElementById('sec' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('visible');
-  document.getElementById('btn' + name.charAt(0).toUpperCase() + name.slice(1)).classList.add('active');
-}
-
-async function loadSite() {
-  if (!siteId) {
-    document.getElementById('siteTitle').textContent = '보호구역 번호가 없습니다.';
-    return;
-  }
-
-  // 1) 기본 정보 (sites)
-  const { data: site, error: siteErr } = await sb
-    .from('sites')
-    .select('*')
-    .eq('number', siteId)
-    .single();
-
-  if (siteErr || !site) {
-    document.getElementById('siteTitle').textContent = '해당 보호구역을 찾을 수 없습니다.';
-    return;
-  }
-
-  document.getElementById('siteTitle').textContent =
-    `${site.number}. ${site.province || ''} ${site.district || ''}`;
-
-  document.getElementById('basicInfo').innerHTML = `
-    <table class="kv">
-      ${kv('소재지', site.location_kdpa)}
-      ${kv('지정면적(㎢)', site.area_km2)}
-      ${kv('최초지정연도', site.designated_year)}
-      ${kv('지정권자', site.designating_authority)}
-      ${kv('최근 고시번호', site.notice_number)}
-      ${kv('고시일자', site.notice_date)}
-      ${kv('지정사유', site.designation_reason)}
-      ${kv('제한사항', site.restrictions)}
-      ${kv('담당부서 및 연락처', site.dept_contact)}
-      ${kv('비고', site.note)}
-    </table>`;
-
-  // 2) 등재 현황
-  const { data: reg } = await sb
-    .from('site_registration')
-    .select('*')
-    .eq('site_number', siteId)
-    .maybeSingle();
-
-  document.getElementById('secReg').innerHTML = reg ? `
-    <table class="kv">
-      ${kv('KDPA 등재여부', reg.kdpa_registered)}
-      ${kv('KDPA 문제점', reg.kdpa_issue)}
-      ${kv('K-Geop 등재여부', reg.kgeop_registered)}
-      ${kv('K-Geop 등재명/문제점', reg.kgeop_name_issue)}
-      ${kv('SEE:REAL 등재여부', reg.seereal_registered)}
-      ${kv('SEE:REAL 등재명/문제점', reg.seereal_name_issue)}
-      ${kv('Vworld 등재여부', reg.vworld_registered)}
-      ${kv('Vworld 확인주제도', reg.vworld_theme_map)}
-      ${kv('Vworld 문제점', reg.vworld_issue)}
-      ${kv('토지이음 등재여부', reg.toojieum_registered)}
-      ${kv('토지이음 등재명/문제점', reg.toojieum_name_issue)}
-      ${kv('생태자연도 등재여부', reg.ecobank_registered)}
-      ${kv('생태자연도 오류내용', reg.ecobank_issue)}
-      ${kv('표지판 유무', reg.signage_present)}
-      ${kv('표지판 교체필요', reg.signage_replace_needed)}
-      ${kv('포유류 종수/개체수', (reg.mammal_species_count||'-') + ' / ' + (reg.mammal_individual_count||'-'))}
-      ${kv('조류 종수/개체수', (reg.bird_species_count||'-') + ' / ' + (reg.bird_individual_count||'-'))}
-      ${kv('멸종위기종 1급/2급', (reg.endangered_grade1_count||'-') + ' / ' + (reg.endangered_grade2_count||'-'))}
-    </table>` : '<div class="empty">등재 현황 정보가 아직 없습니다.</div>';
-
-  // 3) 관리 현황 조사 (여러 건일 수 있음)
-  const { data: statusRows } = await sb
-    .from('management_status')
-    .select('*')
-    .eq('site_number', siteId)
-    .order('survey_date', { ascending: false });
-
-  const statusLink = `<a class="field-btn" href="management-status-form.html?id=${siteId}">+ 현장에서 새 관리현황 입력하기</a>`;
-
-  if (statusRows && statusRows.length > 0) {
-    let html = statusLink;
-    statusRows.forEach((r, i) => {
-      html += `<div class="record-title">조사 ${i+1} — ${r.survey_date || '날짜미상'} (${r.surveyor_type || ''} ${r.surveyor_name || ''})</div>`;
-      html += `<table class="kv">
-        ${kv('대표환경', r.rep_env)}
-        ${kv('중복지정현황', r.overlap_designation)}
-        ${kv('보호가치', r.protection_value)}
-        ${kv('표지판 상태', r.signage_condition)}
-        ${kv('환경관리', r.env_mgmt)}
-        ${kv('이동로 현황', r.access_road_status)}
-        ${kv('공원화 수준', r.park_level)}
-        ${kv('내부 토지이용강도', r.internal_land_use_intensity)}
-        ${kv('외부 토지이용변화', r.external_land_use_change)}
-        ${kv('생태계교란종', r.invasive_species_status + ' ' + (r.invasive_species_names||''))}
-        ${kv('사람출입 수준', r.human_access_level)}
-        ${kv('질병발생', r.disease_occurrence)}
-        ${kv('재해유형', r.disaster_type)}
-        ${kv('불법행위', r.illegal_activity_type)}
-        ${kv('종합비고', r.overall_note)}
-      </table>`;
-    });
-    document.getElementById('secStatus').innerHTML = html;
-  } else {
-    document.getElementById('secStatus').innerHTML = statusLink + '<div class="empty">관리 현황 조사 결과가 아직 없습니다.</div>';
-  }
-
-  // 4) 관리 효과성 평가 (여러 건일 수 있음)
-  const { data: meeRows } = await sb
-    .from('management_effectiveness')
-    .select('*')
-    .eq('site_number', siteId)
-    .order('survey_date', { ascending: false });
-
-  const meeLink = `<a class="field-btn" href="mee-form.html?id=${siteId}">+ 현장에서 새 평가 입력하기</a>`;
-
-  if (meeRows && meeRows.length > 0) {
-    let html = meeLink;
-    meeRows.forEach((r, i) => {
-      html += `<div class="record-title">평가 ${i+1} — ${r.survey_date || '날짜미상'} (총점: ${r.total_score ?? '-'})</div>`;
-      html += `<table class="kv">
-        ${kv('1. 조례 제정', r.c1_ordinance)}
-        ${kv('2. 세부계획 수립', r.c2_plan + ' ' + (r.c2_1_plan_name||''))}
-        ${kv('3. 모니터링', r.c3_monitoring)}
-        ${kv('4. 예산 확보', r.c4_budget)}
-        ${kv('5. 전담 인력', r.c5_staff)}
-        ${kv('6. 사유지 매입/관리', r.c6_land)}
-        ${kv('7. 이해관계자 협력', r.c7_cooperation)}
-        ${kv('8. 주민지원', r.c8_resident_support)}
-        ${kv('9. 이해관계자 인식', r.c9_awareness)}
-        ${kv('10. 핵심 관리목표 상태', r.c10_core_goal)}
-        ${kv('주요 민원사항', r.major_complaints)}
-        ${kv('기타 의견', r.other_opinion)}
-      </table>`;
-    });
-    document.getElementById('secMee').innerHTML = html;
-  } else {
-    document.getElementById('secMee').innerHTML = meeLink + '<div class="empty">관리 효과성 평가 결과가 아직 없습니다.</div>';
-  }
-
-  // 5) 생물상 조사
-  const { data: biotaRows } = await sb
-    .from('biota_survey')
-    .select('*')
-    .eq('site_number', siteId)
-    .order('survey_date', { ascending: false });
-
-  const biotaLink = `<a class="field-btn" href="biota-form.html?id=${siteId}">+ 현장에서 생물상 조사 입력하기</a>`;
-
-  if (biotaRows && biotaRows.length > 0) {
-    let html = biotaLink + `<table class="kv"><tr><th>날짜</th><th>생물이름</th><th>개체수</th><th>비고</th><th>조사자</th></tr>`;
-    biotaRows.forEach(r => {
-      html += `<tr><td>${r.survey_date || '-'}</td><td>${r.species_name || '-'}</td><td>${r.individual_count ?? '-'}</td><td>${r.note || '-'}</td><td>${r.surveyor_name || '-'}</td></tr>`;
-    });
-    html += `</table>`;
-    document.getElementById('secBiota').innerHTML = html;
-  } else {
-    document.getElementById('secBiota').innerHTML = biotaLink + '<div class="empty">생물상 조사 결과가 아직 없습니다.</div>';
-  }
-}
-
-loadSite();
 </script>
-
 </body>
 </html>

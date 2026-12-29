@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
 <style>
   body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #f7f8fa; }
   a.back { color: #2f6f4f; text-decoration: none; font-size: 14px; }
@@ -31,6 +32,7 @@
     <li>관리효과성평가 결과</li>
     <li>생물상조사 결과</li>
   </ul>
+  <p>작성자와 조사자의 이름·연락처, 멸종위기종 기록은 내려받기 파일에 넣지 않습니다.</p>
   <button id="dlBtn" onclick="downloadAll()">전체 데이터 다운로드 (엑셀)</button>
   <div id="status"></div>
 </div>
@@ -39,6 +41,17 @@
 const SUPABASE_URL = "https://tutxcagkhybttkrzvoso.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_DaKIBL4qkkjOmg26rEYrxQ_LkYnXkQY";
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// 이름과 연락처 열은 서버에 요청하지 않음
+const COLUMNS = {
+  management_effectiveness: 'id,site_number,survey_date,local_dept,other_author_type,other_org,c1_ordinance,c2_plan,c2_1_plan_name,c3_monitoring,c4_budget,c5_staff,c6_land,c7_cooperation,c8_resident_support,c9_awareness,c10_core_goal,total_score,major_complaints,mgmt_note,other_opinion',
+  biota_survey: 'id,site_number,survey_date,species_name,individual_count,note'
+};
+const PRIVATE = ['surveyor_name', 'dept_contact', 'endangered_grade1_count', 'endangered_grade2_count'];
+function publicRows(rows) {
+  return rows.filter(r => !('species_name' in r) || !(WZ.hidden(r.species_name) || WZ.hidden(r.note))).map(r =>
+    Object.fromEntries(Object.entries(r).filter(([k]) => !PRIVATE.includes(k)).map(([k, v]) => [k, typeof v === 'string' && WZ.hidden(v) ? '비공개' : v])));
+}
 
 const TABLES = [
   { name: 'sites', sheet: '보호구역목록' },
@@ -57,13 +70,13 @@ async function downloadAll() {
 
   for (const t of TABLES) {
     status.textContent = `${t.sheet} 불러오는 중...`;
-    const { data, error } = await sb.from(t.name).select('*').order('id', { ascending: true });
+    const { data, error } = await sb.from(t.name).select(COLUMNS[t.name] || '*').order('id', { ascending: true });
     if (error) {
       status.textContent = `오류 발생 (${t.sheet}): ` + error.message;
       btn.disabled = false;
       return;
     }
-    const ws = XLSX.utils.json_to_sheet(data || []);
+    const ws = XLSX.utils.json_to_sheet(publicRows(data || []));
     XLSX.utils.book_append_sheet(wb, ws, t.sheet);
   }
 

@@ -2,117 +2,69 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<title>야생생물 보호구역 지정 현황</title>
+<title>야생생물 보호구역 목록</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #f7f8fa; }
-  h1 { font-size: 20px; }
-  table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
-  th { background: #2f6f4f; color: white; }
-  tr:hover { background: #f0f7f2; cursor: pointer; }
-  .pagination { margin-top: 16px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .pagination button { padding: 6px 12px; border: 1px solid #ccc; background: white; border-radius: 4px; cursor: pointer; }
-  .pagination button.active { background: #2f6f4f; color: white; border-color: #2f6f4f; }
-  .loading { padding: 20px; text-align: center; color: #888; }
-  .hero { background: linear-gradient(135deg, #2f6f4f, #1e4d36); color: white; padding: 36px 24px; border-radius: 8px; margin-bottom: 24px; }
-  .hero h1 { margin: 0 0 10px; font-size: 24px; }
-  .hero p { margin: 0; font-size: 14px; line-height: 1.7; opacity: 0.95; }
-  .list-title { font-size: 17px; margin: 24px 0 10px; }
-  .footer-links { margin-top: 30px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-  .footer-links h3 { font-size: 14px; margin: 0 0 10px; color: #2f6f4f; }
-  .footer-links a { display: inline-block; margin: 0 14px 8px 0; color: #2f6f4f; text-decoration: none; font-size: 14px; padding: 6px 12px; border: 1px solid #2f6f4f; border-radius: 4px; }
-  .footer-links a:hover { background: #2f6f4f; color: white; }
-  .contact-footer { margin-top: 16px; padding: 16px; text-align: center; font-size: 12px; color: #888; }
-  .warning-banner { background: #fff8e1; border: 1px solid #ffe08a; color: #7a5c00; padding: 12px 16px; border-radius: 6px; font-size: 13px; margin-bottom: 20px; }
-</style>
+<link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
-
-<div class="hero">
-  <h1>야생생물 보호구역 정보시스템</h1>
-  <p>
-    이 사이트는 전국 야생생물 보호구역의 지정 현황과 등재 현황을 제공하고,<br>
-    현장에서 수행하는 관리현황조사·관리효과성평가·생물상조사 정보를 확인하고 직접 입력할 수 있는 공간입니다.
-  </p>
-</div>
-
-<div class="warning-banner">
-  ⚠️ 각 보호구역의 정보는 현행화되지 않았거나 오류가 있을 수 있습니다. 정확한 정보는 해당 지자체에 확인하시기 바랍니다.
-</div>
-
-<div class="list-title">📋 보호구역 지정 현황</div>
-<div id="content" class="loading">불러오는 중...</div>
-<div id="pagination" class="pagination"></div>
-
-<div class="footer-links">
-  <h3>바로가기</h3>
-  <a href="stats.html">📊 통계</a>
-  <a href="law.html">📖 관련 법령</a>
-  <a href="management-status-form.html">📝 관리현황조사 입력</a>
-  <a href="mee-form.html">📝 관리효과성평가 입력</a>
-  <a href="biota-form.html">🦉 생물상조사 입력</a>
-  <a href="download.html">⬇️ 전체 데이터 다운로드</a>
-</div>
-
-
+<main>
+  <h1>야생생물 보호구역 목록</h1>
+  <p class="note" id="summary">불러오는 중</p>
+  <div class="filters">
+    <div><label for="word">이름, 소재지, 관찰종으로 찾기</label><input type="search" id="word" autocomplete="off"></div>
+    <div><label for="sido">시·도</label><select id="sido"><option value="">전체</option></select></div>
+    <div><label for="year">현장조사</label><select id="year"><option value="">전체</option></select></div>
+    <div><label for="reg">등재 상태</label><select id="reg"><option value="">전체</option><option value="ok">6개 시스템 모두 등재</option><option value="miss">한 곳 이상 미등재</option></select></div>
+  </div>
+  <p class="note" id="count" role="status"></p>
+  <table class="list">
+    <thead><tr><th>보호구역</th><th>시·도</th><th>소재지</th><th class="num">면적(㎢)</th><th>등재</th><th>현장조사</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <nav class="pages" id="pages" aria-label="쪽 이동"></nav>
+  <p class="note">보호구역 정보는 최신이 아니거나 오류가 있을 수 있습니다. 정확한 내용은 해당 지방자치단체에 확인해 주세요. 멸종위기종의 확인 여부와 위치는 이 사이트에 표시하지 않습니다.</p>
+</main>
+<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
 <script>
-// ▼▼▼ 여기 두 줄만 본인 Supabase 값으로 바꾸세요 ▼▼▼
-// Project Settings → API 메뉴에서 확인 가능합니다
-const SUPABASE_URL = "https://tutxcagkhybttkrzvoso.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_DaKIBL4qkkjOmg26rEYrxQ_LkYnXkQY";
-// ▲▲▲ 여기까지 ▲▲▲
+{
+  WZ.frame('index.html');
+  const $ = id => document.getElementById(id), SIZE = 30, keys = ['word', 'sido', 'year', 'reg'];
+  let sites = [], page = 1;
+  const missing = s => s.reg ? s.reg.systems.filter(x => !String(x[1]).startsWith('O')).length : null;
+  const flat = v => String(v ?? '').replace(/\s/g, '').toLowerCase();
+  const text = new Map();
 
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-const PAGE_SIZE = 20;
-let currentPage = 1;
-let totalCount = 0;
-
-async function loadPage(page) {
-  currentPage = page;
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
-
-  const { data, count, error } = await sb
-    .from('sites')
-    .select('number, province, district, location_kdpa, area_km2', { count: 'exact' })
-    .order('number', { ascending: true })
-    .range(from, to);
-
-  if (error) {
-    document.getElementById('content').innerHTML = '데이터를 불러오지 못했습니다: ' + error.message;
-    return;
+  function draw() {
+    const w = flat($('word').value), f = Object.fromEntries(keys.map(k => [k, $(k).value]));
+    const hit = sites.filter(s => (!w || text.get(s).includes(w)) && (!f.sido || s.sido === f.sido) && (!f.year || s.surveyed === f.year)
+      && (!f.reg || (missing(s) !== null && (missing(s) === 0) === (f.reg === 'ok'))));
+    const last = Math.max(1, Math.ceil(hit.length / SIZE)); page = Math.min(page, last);
+    $('count').textContent = hit.length ? `${hit.length}곳` : '조건에 맞는 보호구역이 없습니다. 검색어를 줄이거나 조건을 전체로 바꿔 보세요.';
+    $('rows').innerHTML = hit.slice((page - 1) * SIZE, page * SIZE).map(s => {
+      const m = missing(s);
+      return `<tr><td><a href="${WZ.link('site.html', s.id)}">${WZ.esc(s.name)}</a>${s.state && s.state !== '지정' ? ` <span class="tag q">${WZ.esc(s.state)}</span>` : ''}</td>
+        <td class="sido">${WZ.esc(s.sido)}</td><td class="wide">${WZ.esc(s.addr)}</td><td class="num">${s.area ?? '-'}</td>
+        <td${m === null ? ' class="none"' : ''}>${m === null ? '-' : m ? `<span class="tag x">미등재 ${m}</span>` : '<span class="tag">모두 등재</span>'}</td><td${s.surveyed ? '' : ' class="none"'}>${s.surveyed ? s.surveyed + '년 조사' : '-'}</td></tr>`;
+    }).join('');
+    $('pages').innerHTML = last < 2 ? '' : Array.from({ length: last }, (_, i) => `<button type="button"${i + 1 === page ? ' aria-current="page"' : ''}>${i + 1}</button>`).join('');
+    WZ.store.set('filter', { ...f, page });
   }
+  keys.forEach(k => $(k).addEventListener('input', () => { page = 1; draw(); }));
+  $('pages').onclick = e => { if (e.target.matches('button')) { page = +e.target.textContent; draw(); scrollTo(0, 0); } };
 
-  totalCount = count;
-  renderTable(data);
-  renderPagination();
+  WZ.sites().then(list => {
+    sites = list;
+    sites.forEach(s => text.set(s, flat([s.name, s.sido, s.sigungu, s.addr, ...s.species.map(x => x[1])].join('|'))));
+    $('sido').innerHTML += [...new Set(sites.map(s => s.sido))].filter(Boolean).map(x => `<option>${WZ.esc(x)}</option>`).join('');
+    $('year').innerHTML += [...new Set(sites.map(s => s.surveyed))].filter(Boolean).sort().map(y => `<option value="${y}">${y}년 조사</option>`).join('');
+    const done = sites.filter(s => s.surveyed).length;
+    $('summary').textContent = `목록 ${sites.length}곳` + (done ? `, 현장조사를 마친 곳 ${done}곳` : '');
+    $('year').closest('div').hidden = !done; $('reg').closest('div').hidden = !sites.some(s => s.reg);
+    const old = WZ.store.get('filter', {});
+    keys.forEach(k => { if (old[k]) $(k).value = old[k]; if ($(k).selectedIndex === -1) $(k).value = ''; }); page = old.page || 1;
+    draw();
+  }).catch(e => { $('summary').textContent = '목록을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요. ' + e.message; });
 }
-
-function renderTable(rows) {
-  let html = '<table><thead><tr><th>번호</th><th>시도명</th><th>시군구명</th><th>소재지</th><th>지정면적(㎢)</th></tr></thead><tbody>';
-  for (const r of rows) {
-    html += `<tr onclick="location.href='site.html?id=${r.number}'">
-      <td>${r.number}</td><td>${r.province || ''}</td><td>${r.district || ''}</td>
-      <td>${r.location_kdpa || ''}</td><td>${r.area_km2 || ''}</td></tr>`;
-  }
-  html += '</tbody></table>';
-  document.getElementById('content').innerHTML = html;
-}
-
-function renderPagination() {
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
-  let html = '';
-  for (let p = 1; p <= totalPages; p++) {
-    html += `<button class="${p === currentPage ? 'active' : ''}" onclick="loadPage(${p})">${p}</button>`;
-  }
-  document.getElementById('pagination').innerHTML = html;
-}
-
-loadPage(1);
 </script>
-
 </body>
 </html>
