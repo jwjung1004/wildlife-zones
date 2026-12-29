@@ -4,41 +4,43 @@
 <meta charset="UTF-8">
 <title>전체 데이터 다운로드</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<style>
-  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #f7f8fa; }
-  a.back { color: #2f6f4f; text-decoration: none; font-size: 14px; }
-  h1 { font-size: 20px; margin: 10px 0; }
-  .card { background: white; padding: 24px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px; }
-  ul { font-size: 14px; line-height: 1.9; }
-  button#dlBtn { margin-top: 16px; padding: 14px 28px; background: #2f6f4f; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
-  button#dlBtn:disabled { background: #999; cursor: default; }
-  #status { margin-top: 14px; font-size: 13px; color: #666; }
-</style>
+<meta name="color-scheme" content="only light">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/ibm-plex-sans-kr-korean-400-normal.woff2">
 </head>
 <body>
 
-<a class="back" href="index.html">&larr; 목록으로</a>
-<h1>전체 데이터 다운로드</h1>
-
-<div class="card">
-  <p>현재까지 등록된 아래 5개 항목의 데이터를 <b>엑셀 파일 하나(시트 5개)</b>로 받을 수 있습니다.</p>
+<main>
+<h1>자료 내려받기</h1>
+  <p class="lead">서버에 등록된 자료를 시트 5개로 나눈 엑셀 파일 하나로 받습니다.</p>
   <ul>
     <li>보호구역 목록 (지정현황)</li>
-    <li>등재현황 (KDPA·K-Geop·SEE:REAL·Vworld·토지이음·생태자연도)</li>
+    <li>등재현황 (KDPA·K-GeoP·SEE:REAL·V-WORLD·토지이음·생태자연도)</li>
     <li>관리현황조사 결과</li>
     <li>관리효과성평가 결과</li>
     <li>생물상조사 결과</li>
   </ul>
-  <button id="dlBtn" onclick="downloadAll()">전체 데이터 다운로드 (엑셀)</button>
-  <div id="status"></div>
-</div>
+  <p>작성자와 조사자의 이름·연락처, 멸종위기종 기록은 내려받기 파일에 넣지 않습니다.</p>
+  <p><button class="btn main" type="button" id="dlBtn">엑셀로 내려받기</button></p>
+  <p id="status" role="status"></p>
+</main>
+<script src="assets/xlsx.full.min.js"></script>
+<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
 
 <script>
-const SUPABASE_URL = "https://tutxcagkhybttkrzvoso.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_DaKIBL4qkkjOmg26rEYrxQ_LkYnXkQY";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+WZ.frame('download.html');
+
+// 이름과 연락처 열은 서버에 요청하지 않음
+const COLUMNS = {
+  management_status: 'id,site_number,survey_date,surveyor_type,rep_env,wetland_subtype,overlap_designation,overlap_designation_detail,protection_value,other_env_note,signage_present,signage_count,marker_post_count,signage_appropriateness,signage_inappropriate_reason,signage_condition,signage_condition_bad_reason,signage_content_accuracy,signage_content_wrong_count,signage_content_wrong_reason,other_facility_mgmt,facility_note,env_mgmt,env_mgmt_note,access_road_status,park_level,human_access_level,main_facility_list,other_mgmt_note,internal_land_use_intensity,internal_land_use_reason,external_land_use_change,external_land_use_reason,invasive_species_status,invasive_species_names,disease_occurrence,disaster_type,illegal_activity_type,other_threat_note,overall_note',
+  management_effectiveness: 'id,site_number,survey_date,local_dept,other_author_type,other_org,c1_ordinance,c2_plan,c2_1_plan_name,c3_monitoring,c4_budget,c5_staff,c6_land,c7_cooperation,c8_resident_support,c9_awareness,c10_core_goal,total_score,major_complaints,mgmt_note,other_opinion',
+  biota_survey: 'id,site_number,survey_date,species_name,individual_count,note'
+};
+const PRIVATE = ['surveyor_name', 'dept_contact', 'endangered_grade1_count', 'endangered_grade2_count'];
+function publicRows(rows) {
+  return rows.filter(r => !('species_name' in r) || !(WZ.hidden(r.species_name) || WZ.hidden(r.note))).map(r =>
+    Object.fromEntries(Object.entries(r).filter(([k]) => !PRIVATE.includes(k)).map(([k, v]) => [k, typeof v === 'string' && WZ.hidden(v) ? '비공개' : v])));
+}
 
 const TABLES = [
   { name: 'sites', sheet: '보호구역목록' },
@@ -48,32 +50,22 @@ const TABLES = [
   { name: 'biota_survey', sheet: '생물상조사' },
 ];
 
-async function downloadAll() {
-  const btn = document.getElementById('dlBtn');
-  const status = document.getElementById('status');
+document.getElementById('dlBtn').onclick = async e => {
+  const btn = e.currentTarget, status = document.getElementById('status');
+  if (WZ.local) { status.textContent = '예시·검토용 화면에서는 내려받을 수 없습니다.'; return; }
   btn.disabled = true;
-
-  const wb = XLSX.utils.book_new();
-
-  for (const t of TABLES) {
-    status.textContent = `${t.sheet} 불러오는 중...`;
-    const { data, error } = await sb.from(t.name).select('*').order('id', { ascending: true });
-    if (error) {
-      status.textContent = `오류 발생 (${t.sheet}): ` + error.message;
-      btn.disabled = false;
-      return;
+  let sheet = '';
+  try {
+    const wb = XLSX.utils.book_new();
+    for (const t of TABLES) {
+      sheet = t.sheet; status.textContent = `${sheet} 자료를 불러오는 중`;
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(publicRows(await WZ.all(t.name, COLUMNS[t.name] || '*', 'id'))), sheet);
     }
-    const ws = XLSX.utils.json_to_sheet(data || []);
-    XLSX.utils.book_append_sheet(wb, ws, t.sheet);
-  }
-
-  const today = new Date().toISOString().slice(0,10).replace(/-/g,'');
-  status.textContent = '파일 생성 중...';
-  XLSX.writeFile(wb, `야생생물보호구역_전체데이터_${today}.xlsx`);
-  status.textContent = '다운로드 완료!';
+    XLSX.writeFile(wb, `야생생물보호구역_전체자료_${WZ.today().replace(/-/g, '')}.xlsx`);
+    status.textContent = '파일을 내려받았습니다.';
+  } catch (x) { status.textContent = `${sheet} 자료를 불러오지 못했습니다. 연결을 확인하고 다시 눌러 주세요. ${x.message}`; }
   btn.disabled = false;
-}
+};
 </script>
-
 </body>
 </html>

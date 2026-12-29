@@ -4,144 +4,45 @@
 <meta charset="UTF-8">
 <title>야생생물 보호구역 통계</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-  body { font-family: -apple-system, "Malgun Gothic", sans-serif; margin: 0; padding: 20px; background: #f7f8fa; }
-  a.back { color: #2f6f4f; text-decoration: none; font-size: 14px; }
-  h1 { font-size: 20px; margin: 10px 0 4px; }
-  h2 { font-size: 16px; margin: 24px 0 8px; color: #2f6f4f; }
-  .card { background: white; padding: 16px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 8px; text-align: center; border-bottom: 1px solid #eee; }
-  th { background: #2f6f4f; color: white; }
-  td:first-child, th:first-child { text-align: left; }
-  .total-box { display: flex; gap: 16px; flex-wrap: wrap; }
-  .stat-item { background: #f0f7f2; padding: 14px 20px; border-radius: 6px; text-align: center; }
-  .stat-item .num { font-size: 22px; font-weight: bold; color: #2f6f4f; }
-  .stat-item .label { font-size: 12px; color: #666; }
-  .loading { padding: 20px; text-align: center; color: #888; }
-</style>
+<meta name="color-scheme" content="only light">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/ibm-plex-sans-kr-korean-400-normal.woff2">
 </head>
 <body>
-
-<a class="back" href="index.html">&larr; 목록으로</a>
-<h1>야생생물 보호구역 통계</h1>
-
-<div id="content" class="loading">불러오는 중...</div>
-
+<main>
+  <h1>보호구역 통계</h1>
+  <p class="lead" id="lead">불러오는 중</p>
+  <div id="content"></div>
+</main>
+<script src="assets/config.js"></script><script src="assets/protected.js"></script><script src="assets/app.js"></script>
 <script>
-const SUPABASE_URL = "https://tutxcagkhybttkrzvoso.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_DaKIBL4qkkjOmg26rEYrxQ_LkYnXkQY";
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-const PLATFORMS = [
-  { key: 'kdpa_registered', label: 'KDPA' },
-  { key: 'kgeop_registered', label: 'K-Geop' },
-  { key: 'seereal_registered', label: 'SEE:REAL' },
-  { key: 'vworld_registered', label: 'Vworld' },
-  { key: 'toojieum_registered', label: '토지이음' },
-  { key: 'ecobank_registered', label: '생태자연도' },
-];
-
-function isRegistered(v) {
-  return (v || '').toString().trim() === 'O';
-}
-
-async function loadStats() {
-  const { data: sites, error: e1 } = await sb.from('sites').select('number, province, area_km2');
-  const { data: regs, error: e2 } = await sb.from('site_registration').select('*');
-
-  if (e1 || e2) {
-    document.getElementById('content').innerHTML = '데이터를 불러오지 못했습니다: ' + ((e1 || e2).message);
-    return;
-  }
-
-  const regMap = {};
-  (regs || []).forEach(r => { regMap[r.site_number] = r; });
-
-  // 1) 총계
-  const totalCount = sites.length;
-  const totalArea = sites.reduce((sum, s) => sum + (parseFloat(s.area_km2) || 0), 0);
-
-  // 2) 면적구간별 개수
-  const bands = { '1㎢ 미만': 0, '1~5㎢': 0, '5~10㎢': 0, '10㎢ 이상': 0, '면적 미상': 0 };
-  sites.forEach(s => {
-    const a = parseFloat(s.area_km2);
-    if (isNaN(a)) bands['면적 미상']++;
-    else if (a < 1) bands['1㎢ 미만']++;
-    else if (a < 5) bands['1~5㎢']++;
-    else if (a < 10) bands['5~10㎢']++;
-    else bands['10㎢ 이상']++;
-  });
-
-  // 3) 지자체(시도)별 개수 + 면적 + 플랫폼별 등재 개수
-  const byProvince = {};
-  sites.forEach(s => {
-    const p = s.province || '미상';
-    if (!byProvince[p]) {
-      byProvince[p] = { count: 0, area: 0, platforms: {} };
-      PLATFORMS.forEach(pl => byProvince[p].platforms[pl.key] = 0);
+{
+  WZ.frame('stats.html');
+  const { esc } = WZ, $ = id => document.getElementById(id);
+  const km = v => v.toLocaleString('ko', { maximumFractionDigits: 2 }), sum = rows => rows.reduce((a, s) => a + (Number(s.area) || 0), 0);
+  const bars = (rows, unit) => { const top = Math.max(...rows.map(r => r[1])) || 1; return `<div class="bars">${rows.map(([n, v, href]) => `<span>${href ? `<a href="${esc(href)}">${esc(n)}</a>` : esc(n)}</span><i><b style="width:${v / top * 100}%"></b></i><span class="num">${km(v)}${unit}</span>`).join('')}</div>`; };
+  const sec = (t, html) => `<section class="sec"><h2>${t}</h2><div>${html}</div></section>`;
+  WZ.sites().then(async sites => {
+    if (!sites.some(s => s.reg) && !WZ.local) {
+      const SYS = ['kdpa', 'kgeop', 'seereal', 'vworld', 'toojieum', 'ecobank'], regs = new Map((await WZ.all('site_registration', 'site_number,' + SYS.map(k => k + '_registered').join(), 'site_number')).map(r => [String(r.site_number), r]));
+      sites.forEach(s => { const r = regs.get(s.id); if (r) s.reg = { systems: SYS.map((k, i) => [WZ.SYSTEMS[i], r[k + '_registered'] || '', '']) }; });
     }
-    byProvince[p].count++;
-    byProvince[p].area += (parseFloat(s.area_km2) || 0);
-    const reg = regMap[s.number];
-    if (reg) {
-      PLATFORMS.forEach(pl => {
-        if (isRegistered(reg[pl.key])) byProvince[p].platforms[pl.key]++;
-      });
-    }
-  });
-
-  const provinces = Object.keys(byProvince).sort();
-
-  // ---- 렌더링 ----
-  let html = '';
-
-  html += `<div class="card">
-    <div class="total-box">
-      <div class="stat-item"><div class="num">${totalCount}개</div><div class="label">총 보호구역 수</div></div>
-      <div class="stat-item"><div class="num">${totalArea.toFixed(2)}㎢</div><div class="label">총 지정면적</div></div>
-    </div>
-  </div>`;
-
-  html += `<h2>면적구간별 개수</h2><div class="card"><table><thead><tr>`;
-  Object.keys(bands).forEach(b => html += `<th>${b}</th>`);
-  html += `<th>합계</th></tr></thead><tbody><tr>`;
-  Object.values(bands).forEach(v => html += `<td>${v}개</td>`);
-  html += `<td><b>${totalCount}개</b></td>`;
-  html += `</tr></tbody></table></div>`;
-
-  html += `<h2>광역지자체별 개수 및 면적</h2><div class="card"><table><thead><tr>
-    <th>시도</th><th>개수</th><th>면적(㎢)</th></tr></thead><tbody>`;
-  provinces.forEach(p => {
-    html += `<tr><td>${p}</td><td>${byProvince[p].count}개</td><td>${byProvince[p].area.toFixed(2)}</td></tr>`;
-  });
-  html += `<tr><td><b>합계</b></td><td><b>${totalCount}개</b></td><td><b>${totalArea.toFixed(2)}</b></td></tr>`;
-  html += `</tbody></table></div>`;
-
-  html += `<h2>지자체별 × 등재사이트별 등재 개수</h2><div class="card"><table><thead><tr><th>시도</th>`;
-  PLATFORMS.forEach(pl => html += `<th>${pl.label}</th>`);
-  html += `</tr></thead><tbody>`;
-  const platformTotals = {};
-  PLATFORMS.forEach(pl => platformTotals[pl.key] = 0);
-  provinces.forEach(p => {
-    html += `<tr><td>${p}</td>`;
-    PLATFORMS.forEach(pl => {
-      html += `<td>${byProvince[p].platforms[pl.key]}개</td>`;
-      platformTotals[pl.key] += byProvince[p].platforms[pl.key];
-    });
-    html += `</tr>`;
-  });
-  html += `<tr><td><b>합계</b></td>`;
-  PLATFORMS.forEach(pl => html += `<td><b>${platformTotals[pl.key]}개</b></td>`);
-  html += `</tr>`;
-  html += `</tbody></table></div>`;
-
-  document.getElementById('content').innerHTML = html;
+    const by = new Map(); sites.forEach(s => by.set(s.sido, [...(by.get(s.sido) || []), s]));
+    const band = [['1㎢ 미만', a => a < 1], ['1~5㎢', a => a >= 1 && a < 5], ['5~10㎢', a => a >= 5 && a < 10], ['10㎢ 이상', a => a >= 10]].map(([n, f]) => [n, sites.filter(s => s.area != null && f(s.area)).length]);
+    const none = sites.filter(s => s.area == null).length; if (none) band.push(['면적 미상', none]);
+    const on = (rows, i) => rows.filter(s => s.reg && String(s.reg.systems[i][1]).startsWith('O')).length;
+    const line = (n, rows) => `<tr><th scope="row">${esc(n)}</th><td>${rows.length}</td>${WZ.SYSTEMS.map((_, i) => `<td>${on(rows, i)}</td>`).join('')}</tr>`;
+    const off = sites.filter(s => s.state === '해제').length, unsure = sites.filter(s => s.state === '확인 필요').length;
+    $('lead').textContent = '목록에 있는 보호구역을 기준으로 셉니다.' + (off || unsure ? ` 해제된 ${off}곳과 지정 상태를 확인해야 하는 ${unsure}곳이 들어 있습니다.` : '');
+    const graded = sites.filter(s => s.grade), grades = ['우수', '보통', '미흡', '매우 미흡'].map(g => [g, graded.filter(s => s.grade === g).length]);
+    $('content').innerHTML = `<div class="totals"><p><span class="big">${sites.length}<small>곳</small></span></p><p><span class="big">${km(sum(sites))}<small>㎢</small></span></p></div>`
+      + sec('시·도별 수', bars([...by].map(([n, r]) => [n, r.length, WZ.list(n)]).sort((a, b) => b[1] - a[1]), '곳'))
+      + sec('시·도별 면적', bars([...by].map(([n, r]) => [n, sum(r), WZ.list(n)]).sort((a, b) => b[1] - a[1]), '㎢'))
+      + sec('면적 구간', bars(band, '곳'))
+      + (graded.length ? sec('현장 관리지수', bars(grades, '곳') + `<p class="note">2026년에 조사한 ${graded.length}곳의 등급입니다. 1회 현지조사 기록으로 계산한 참고 지표입니다.</p>`) : '')
+      + sec('시스템별 등재', `<div class="scroll"><table class="data"><thead><tr><th scope="col">시·도</th><th scope="col">보호구역</th>${WZ.SYSTEMS.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${[...by].map(([n, r]) => line(n, r)).join('')}${line('합계', sites)}</tbody></table></div>`);
+  }).catch(e => { $('lead').textContent = '통계를 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요. ' + e.message; });
 }
-
-loadStats();
 </script>
-
 </body>
 </html>
