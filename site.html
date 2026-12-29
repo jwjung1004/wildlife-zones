@@ -113,17 +113,18 @@
       basic: () => `<div class="two"><div>${kv([['소재지', s.addr], ['지정면적', s.area != null ? s.area + '㎢' : ''], ['최초 지정연도', s.year], ['지정권자', s.by], ['최근 고시', [s.notice, s.noticeDate].filter(Boolean).join(', ')], ['지정 사유', s.reason], ['제한사항', s.limits], ['상태', s.state], ['담당 부서', s.mee?.dept], ['연락처', s.mee?.tel]])}</div>
         <div>${kv([['현장조사', s.surveyed ? `${s.surveyed}년, ${s.dates}` : ''], ['대표 환경', s.env], ['공원화', s.park], ['사람 출입', s.access], ['표지판', s.sign], ['표지판 상태', s.signState]])}</div></div>${paras('개요', s.overview)}${paras('관리 현황', s.manage)}${paras('위협요인', s.threat)}`,
       registry: () => regHtml(s.reg), photos: () => '',
-      species: () => speciesHtml(s.species) + (WZ.internal() ? '' : '<p class="note">멸종위기종은 확인 여부와 관계없이 이 목록에 넣지 않습니다.</p>'),
+      species: () => speciesHtml(s.species) + (WZ.internal() || !s.species.some(x => x[2]) ? '' : '<p class="note">멸종위기종은 등급을 함께 적었습니다. 확인된 위치는 표시하지 않습니다.</p>'),
       score: () => (s.index ? `<h3>현장 관리지수(${s.index.year})</h3><p class="big">${s.index.total}<small>점/65점, ${esc(s.index.grade)}</small></p>${bars([['표지·인지', 20], ['현장관리', 10], ['이용압력', 20], ['위협요인', 15]].map(([n, m], i) => [n, s.index.parts[i], m]))}<p class="note">1회 현지조사 기록으로 계산한 참고 지표이며 행정 판단의 근거로 쓰지 않습니다.</p>` : '')
         + (s.mee ? `<h3>지자체 관리효과성(${s.mee.year}, 자체평가)</h3><p class="big">${s.mee.total}<small>점/50점</small></p>${bars(MEE.map((n, i) => [n, s.mee.scores[i], 5]))}${kv([['담당 부서', s.mee.dept], ['연락처', s.mee.tel]].filter(x => x[1]))}${s.mee.opinion ? `<p>지자체 의견: ${esc(s.mee.opinion)}</p>` : ''}` : '')
         + (s.expert ? `<h3>전문가 관리효과성(${s.expert.year})</h3><p class="big">${s.expert.total}<small>점, 분야별 평균</small></p>${kv(['조류', '포유류', '식물'].map((n, i) => [n, s.expert.parts[i] == null ? '' : s.expert.parts[i] + '점']))}<p class="note">1차년도 평가표는 긍정 점수에서 부정 점수를 뺀 값으로, 2차년도 50점 만점 평가와 비교할 수 없습니다.</p>` : ''),
-      advice: () => adviceHtml(s), where: () => '<div id="map"></div>' + zoneHtml(s),
+      advice: () => adviceHtml(s), where: () => '<div id="map"></div>' + zoneHtml(s) + (s.signs ? `<p>노란 표지판 그림은 ${esc(s.surveyed)}년 현장조사에서 확인한 표지판과 표주의 위치입니다.${s.signs[0][4] ? ` 현장조사 약도에서 옮긴 대략적인 위치로, 오차는 약 ${s.signs[0][4]}m입니다.` : ''}</p>` : ''),
       field: () => `<p><a class="btn main" href="${WZ.link('management-status-form.html', s.id)}">현장조사 입력</a> <a class="btn" href="${WZ.link('biota-form.html', s.id)}">생물상 입력</a> <a class="btn" href="${WZ.link('mee-form.html', s.id)}">관리효과성 평가</a></p><div id="fieldRecords"><p class="note">불러오는 중</p></div>`
     };
     $('jump').innerHTML = `<div class="wrap">${parts.map(([k, t]) => `<a href="#${k}">${t}</a>`).join('')}</div>`; $('jump').hidden = false;
     $('body').innerHTML = parts.map(([k, t]) => card(k, t, html[k]())).join('');
     if (s.photos.length) gallery(s);
-    if (s.at) WZ.sites().then(list => WZ.map($('map'), list, { focus: list.find(x => x.id === id), bounds: s.zone?.box ? [[s.zone.box[0] - .002, s.zone.box[1] - .002], [s.zone.box[2] + .002, s.zone.box[3] + .002]] : [[s.at[0] - .05, s.at[1] - .07], [s.at[0] + .05, s.at[1] + .07]] }))
+    const lat = (s.signs || []).map(x => x[2]), lng = (s.signs || []).map(x => x[3]); // 경계 밖에 있는 표지판도 보이게 함
+    if (s.at) WZ.sites().then(list => WZ.map($('map'), list, { focus: list.find(x => x.id === id), bounds: s.zone?.box ? [[Math.min(s.zone.box[0], ...lat) - .002, Math.min(s.zone.box[1], ...lng) - .002], [Math.max(s.zone.box[2], ...lat) + .002, Math.max(s.zone.box[3], ...lng) + .002]] : [[s.at[0] - .05, s.at[1] - .07], [s.at[0] + .05, s.at[1] + .07]] }))
       .then(() => $('map').insertAdjacentHTML('afterend', `<p class="note">${s.at[2] === 2 ? '분홍 실선은 KDPA(2025), 파란 점선은 V-WORLD(2026) 자료의 경계입니다. 참고용이며 법적 효력이 없습니다. 정확한 범위는 고시문의 지번으로 확인해 주세요.' : `노란 점은 ${s.at[2] ? '읍·면·동' : '시·군·구'}을 기준으로 한 대략적인 위치입니다. 이 보호구역으로 확인된 경계 자료가 아직 없습니다. 가까이에 파란 점선이 있으면 누르거나 고시문의 지번과 견주어 보세요.`} <a href="${esc(`map.html?sido=${encodeURIComponent(s.sido)}&gu=${encodeURIComponent(s.sigungu)}${WZ.demo ? '&demo=1' : ''}`)}">${esc(s.sigungu)} 보호구역 함께 보기</a></p>`))
       .catch(() => { $('map').innerHTML = '<p class="wait">지도를 불러오지 못했습니다.</p>'; });
     field(s);

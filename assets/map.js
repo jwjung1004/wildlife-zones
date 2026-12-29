@@ -76,6 +76,7 @@ WZ.map = (() => {
     panel.onAdd = () => {
       const d = L.DomUtil.create('details', 'layers'); d.open = el.clientWidth > 640;
       d.innerHTML = '<summary>지도에 겹치기</summary>' + LAYERS.map(([k, t, c]) => `<label style="--c:${c}"><input type="checkbox" data-k="${k}" disabled><i></i>${t}<small data-n="${k}">확인 중</small></label>`).join('')
+        + '<label><input type="checkbox" data-k="signs" disabled><i class="signkey"></i>표지판·표주<small data-n="signs">확인 중</small></label>'
         + '<label style="--c:#256b54"><input type="checkbox" data-k="dots" checked><i class="dot"></i>보호구역 위치</label>';
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
       d.addEventListener('change', e => { const k = e.target.dataset.k, l = k === 'dots' ? dots : state[k]; if (l) e.target.checked ? l.addTo(m) : l.remove(); });
@@ -83,6 +84,12 @@ WZ.map = (() => {
     };
     panel.addTo(m);
     const byId = new Map(sites.map(s => [s.id, s]));
+    const near8 = async note => { // 전국이 보일 때는 경계와 표지판이 점보다 작으므로 확대할 때 받음
+      if (m.getZoom() >= 8) return;
+      note.textContent = '확대하면 표시';
+      await new Promise(ok => { const go = () => { if (m.getZoom() >= 8) { m.off('zoomend', go); ok(); } }; m.on('zoomend', go); });
+      note.textContent = '불러오는 중';
+    };
     LAYERS.forEach(async ([k, t, c], i) => {
       m.createPane(k).style.zIndex = 390 + i;
       const box = el.querySelector(`[data-k=${k}]`), note = el.querySelector(`[data-n=${k}]`);
@@ -91,11 +98,7 @@ WZ.map = (() => {
           state[k] = L.tileLayer.wms('https://api.vworld.kr/req/wms', { layers: cfg.vworldLayer, styles: cfg.vworldLayer, format: 'image/png', transparent: true, version: '1.3.0', key: cfg.vworldKey, domain: location.hostname, opacity: .75, minZoom: 8, attribution: '© 국토교통부 브이월드' });
         } else {
           if (!cfg.zones.includes(k)) throw 0;
-          if (m.getZoom() < 8) { // 전국이 보일 때는 경계가 점보다 작으므로 확대할 때 받음
-            note.textContent = '확대하면 표시';
-            await new Promise(ok => { const go = () => { if (m.getZoom() >= 8) { m.off('zoomend', go); ok(); } }; m.on('zoomend', go); });
-            note.textContent = '불러오는 중';
-          }
+          await near8(note);
           const data = await zones(k);
           state[k] = L.geoJSON(data, {
             pane: k,
@@ -106,6 +109,30 @@ WZ.map = (() => {
         state[k].addTo(m); box.disabled = false; box.checked = true; note.remove();
       } catch { note.textContent = '자료 준비 중'; }
     });
+
+    // ---- 표지판 위치 ----
+    (async () => {
+      const box = el.querySelector('[data-k=signs]'), note = el.querySelector('[data-n=signs]'), g = L.layerGroup();
+      try {
+        if (WZ.demo) throw 0;
+        await near8(note);
+        await script('data/signs.js');
+        if (!window.WZ_SIGNS?.length) throw 0;
+        const put = () => { // 멀리서 볼 때는 작은 점, 가까이서는 표지판 모양
+          g.clearLayers();
+          const big = m.getZoom() >= 11;
+          WZ_SIGNS.forEach(([id, type, n, lat, lng, err]) => {
+            const s = byId.get(id); if (!s) return;
+            const post = type === '표주', size = big ? [post ? 12 : 22, 24] : [8, 8];
+            L.marker([lat, lng], { title: `${s.name} ${type}`, alt: `${s.name} ${type} ${n}개`, zIndexOffset: 500, icon: L.divIcon({ className: 'signpin' + (big ? post ? ' post' : '' : ' small'), iconSize: size, iconAnchor: big ? [size[0] / 2, 24] : [4, 4], html: big && n > 1 ? `<b>${n}</b>` : '' }) })
+              .bindPopup(`<strong>${type} ${n}개</strong><span>${esc(s.name)}</span><small>${err ? `현장조사 약도에서 옮긴 대략적인 위치입니다(오차 약 ${err}m).` : '현장에서 잰 위치입니다.'}</small><a class="btn main" href="${WZ.link('site.html', s.id)}">상세정보 보기</a>`).addTo(g);
+          });
+        };
+        put(); let was = m.getZoom() >= 11;
+        m.on('zoomend', () => { const now = m.getZoom() >= 11; if (now !== was) { was = now; put(); } });
+        state.signs = g.addTo(m); box.disabled = false; box.checked = true; note.remove();
+      } catch { note.textContent = '자료 준비 중'; }
+    })();
 
     draw();
     return {

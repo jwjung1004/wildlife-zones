@@ -22,7 +22,7 @@ WZ.frame('biota-form.html');
   wzForm({
     table: 'biota_survey', title: '생물상 조사 입력',
     fields: [{ id: 'survey_date', label: '조사일', type: 'date' }, { id: 'surveyor_name', label: '조사자 이름' }, { head: '확인한 생물' },
-      { html: '<datalist id="names"></datalist><div id="rows"></div><p><button type="button" class="btn" id="add">생물 추가</button></p><p class="note">멸종위기종도 여기에 적습니다. 공개 화면의 목록에는 표시하지 않습니다.</p>' }],
+      { html: '<datalist id="names"></datalist><div id="rows"></div><p><button type="button" class="btn" id="add">생물 추가</button></p><p class="note">멸종위기종도 여기에 적습니다. 입력한 기록은 공개 화면의 현장 기록에 표시하지 않습니다.</p>' }],
     extraDraft: rows, restoreExtra: put,
     collect: (r, base) => {
       const list = rows().filter(x => x.name);
