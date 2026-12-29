@@ -87,7 +87,7 @@
       registry: () => regHtml(s.reg), photos: () => '',
       species: () => speciesHtml(s.species) + (WZ.internal() ? '' : '<p class="note">멸종위기종은 확인 여부와 관계없이 이 목록에 넣지 않습니다.</p>'),
       score: () => (s.index ? `<h3>현장 관리지수(${s.index.year})</h3><p class="big">${s.index.total}<small>점/65점, ${esc(s.index.grade)}</small></p>${bars([['표지·인지', 20], ['현장관리', 10], ['이용압력', 20], ['위협요인', 15]].map(([n, m], i) => [n, s.index.parts[i], m]))}<p class="note">1회 현지조사 기록으로 계산한 참고 지표이며 행정 판단의 근거로 쓰지 않습니다.</p>` : '')
-        + (s.mee ? `<h3>지자체 관리효과성(${s.mee.year}, 자체평가)</h3><p class="big">${s.mee.total}<small>점/50점</small></p>${bars(MEE.map((n, i) => [n, s.mee.scores[i], 5]))}${s.mee.opinion ? `<p>지자체 의견: ${esc(s.mee.opinion)}</p>` : ''}` : '')
+        + (s.mee ? `<h3>지자체 관리효과성(${s.mee.year}, 자체평가)</h3><p class="big">${s.mee.total}<small>점/50점</small></p>${bars(MEE.map((n, i) => [n, s.mee.scores[i], 5]))}${kv([['담당 부서', s.mee.dept], ['연락처', s.mee.tel]].filter(x => x[1]))}${s.mee.opinion ? `<p>지자체 의견: ${esc(s.mee.opinion)}</p>` : ''}` : '')
         + (s.expert ? `<h3>전문가 관리효과성(${s.expert.year})</h3><p class="big">${s.expert.total}<small>점, 분야별 평균</small></p>${kv(['조류', '포유류', '식물'].map((n, i) => [n, s.expert.parts[i] == null ? '' : s.expert.parts[i] + '점']))}<p class="note">1차년도 평가표는 긍정 점수에서 부정 점수를 뺀 값으로, 2차년도 50점 만점 평가와 비교할 수 없습니다.</p>` : ''),
       advice: () => paras('', s.advice).replace('<h3></h3>', ''),
       field: () => `<p><a class="btn main" href="${WZ.link('management-status-form.html', s.id)}">현장조사 입력</a> <a class="btn" href="${WZ.link('biota-form.html', s.id)}">생물상 입력</a> <a class="btn" href="${WZ.link('mee-form.html', s.id)}">관리효과성 평가</a></p><div id="fieldRecords"><p class="note">불러오는 중</p></div>`

@@ -35,6 +35,12 @@ def split_lines(v):
     return [x.strip() for x in str(v).split('\n') if x.strip()]
 
 
+def office(v):
+    """사무실 전화번호만 남김. 휴대전화 번호와 전자우편은 공개 자료에 넣지 않음"""
+    m = re.search(r'(?<!\d)\(?(0(?!1)\d{1,2})\)?[-.\s]*(\d{3,4})[-.\s]*(\d{4})(?!\d)', str(v))
+    return '-'.join(m.groups()) if m else ''
+
+
 def num(v):
     try:
         f = float(v)
@@ -94,7 +100,7 @@ def build(book, internal=False, kind=None):
         if str(r['번호']) in by:
             by[str(r['번호'])]['mee'] = dict(year=str(r['조사연도']), scores=[num(r[k]) for k in (
                 '조례', '세부계획', '모니터링', '예산', '전담인력', '사유지', '협력', '주민지원', '인식', '목표상태')], total=num(r['합계']),
-                **({'opinion': r['지자체 의견']} if internal else {}))
+                dept=str(r['담당 부서']).strip(), tel=office(r['담당 연락처']), **({'opinion': r['지자체 의견']} if internal else {}))
     for r in book['전문가평가']:
         if str(r['번호']) in by:
             by[str(r['번호'])]['expert'] = dict(year=str(r['조사연도']), parts=[num(r[k]) for k in ('조류', '포유류', '식물')], total=num(r['평균']))
