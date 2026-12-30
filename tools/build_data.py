@@ -5,7 +5,7 @@
 담당자용: python tools/build_data.py 보호구역_자료.xlsx --photos 사진 --out 폴더 --internal
 검사만:   python tools/build_data.py 보호구역_자료.xlsx --check
 
-공개용에는 멸종위기종 기록·사진·문장, 약도, 지자체 의견이 아예 들어가지 않음
+공개용에는 멸종위기종의 사진·문장(관찰종 목록에는 이름과 등급만 넣음), 약도, 지자체 의견이 아예 들어가지 않음
 """
 import argparse, json, re
 from datetime import date
@@ -104,8 +104,11 @@ def build(book, internal=False, kind=None, zones=None):
         if not s['recYear'] and s.get('reg'):
             s['rec'] = registry_advice(s['reg'])
     for r in book['관찰종']:
-        if str(r['번호']) in by and (internal or not (r['멸종위기 등급'] or hide(r['종명']))):
-            by[str(r['번호'])]['species'].append([r['분류'], str(r['종명']).strip(), r['멸종위기 등급'] if internal else ''])
+        if str(r['번호']) in by:  # 멸종위기종도 이름과 등급은 공개함. 확인 위치는 양식에 없음
+            by[str(r['번호'])]['species'].append([r['분류'], str(r['종명']).strip(), r['멸종위기 등급']])
+    for r in book['표지판위치']:
+        if str(r['번호']) in by:
+            by[str(r['번호'])].setdefault('signs', []).append([r['종류'], num(r['수량']) or 1, num(r['위도']), num(r['경도']), num(r['오차(m)']) or 0])
     seen = {str(r['종명']).strip() for r in book['관찰종']}
     for r in book['사진']:
         if r['구분'] == '전경' and str(r['설명']).strip() in seen:
@@ -134,11 +137,14 @@ def check(book, photos=None):
     bad = []
     ids = [str(r['번호']) for r in book['보호구역']]
     bad += [f'번호가 겹침: {i}' for i in sorted({i for i in ids if ids.count(i) > 1})]
-    for sheet in ('등재현황', '권고사항', '관찰종', '사진', '현장관리지수', '관리효과성', '전문가평가'):
+    for sheet in ('등재현황', '권고사항', '관찰종', '사진', '현장관리지수', '관리효과성', '전문가평가', '표지판위치'):
         bad += [f'{sheet}: 보호구역 시트에 없는 번호 {i}' for i in sorted({str(r['번호']) for r in book[sheet]} - set(ids))]
     for r in book['현장관리지수']:
         if num(r['합계']) != num(sum(num(r[k]) or 0 for k in ('표지·인지', '현장관리', '이용압력', '위협요인'))):
             bad.append(f"현장관리지수: {r['번호']} 합계가 영역 점수의 합과 다름")
+    for r in book['표지판위치']:
+        if not (33 < (num(r['위도']) or 0) < 39 and 124 < (num(r['경도']) or 0) < 132):
+            bad.append(f"표지판위치: {r['번호']} 좌표가 우리나라 밖이거나 비어 있음")
     for r in book['관리효과성']:
         if num(r['합계']) != sum(num(v) or 0 for k, v in list(r.items())[2:12]):
             bad.append(f"관리효과성: {r['번호']} 합계가 항목 점수의 합과 다름")
@@ -180,6 +186,7 @@ def write(data, out, photos=None):
         if f.name not in keep:
             f.unlink()
     (out / 'list.js').write_text('window.WZ_LIST=' + js({**data, 'sites': [brief(s) for s in data['sites']]}) + ';\n', 'utf-8')
+    (out / 'signs.js').write_text('window.WZ_SIGNS=' + js([[s['id'], *x] for s in data['sites'] for x in s.get('signs', [])]) + ';\n', 'utf-8')
     for s in data['sites']:
         (out / 'site' / (file_id(s['id']) + '.js')).write_text('window.WZ_SITE=' + js(s) + ';\n', 'utf-8')
     if photos:
@@ -206,4 +213,4 @@ if __name__ == '__main__':
         near = Path(a.out) / 'zones.json'  # build_zones.py가 만든 경계 위치와 대조 결과
         d = build(book, a.internal, zones=json.loads(near.read_text('utf-8')) if near.exists() else None)
         write(d, a.out, a.photos)
-        print(f"{d['kind']}: 보호구역 {len(d['sites'])}, 관찰종 {sum(len(s['species']) for s in d['sites'])}, 사진 {sum(len(s['photos']) for s in d['sites'])}")
+        print(f"{d['kind']}: 보호구역 {len(d['sites'])}, 관찰종 {sum(len(s['species']) for s in d['sites'])}, 사진 {sum(len(s['photos']) for s in d['sites'])}, 표지판 위치 {sum(len(s.get('signs', [])) for s in d['sites'])}")

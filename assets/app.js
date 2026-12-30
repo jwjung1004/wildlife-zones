@@ -10,7 +10,7 @@ const WZ = (() => {
   const link = (page, id) => { const p = new URLSearchParams(); if (id != null) p.set('id', id); if (demo) p.set('demo', '1'); const s = p.toString(); return page + (s ? '?' + s : ''); };
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 
-  // 멸종위기종 이름이 든 글은 공개 화면에 내보내지 않음. 한 글자 이름은 따로 떨어져 있을 때만 봄
+  // 멸종위기종은 관찰종목록에만 이름과 등급이 나옴. 이름이 든 글(현장 기록의 비고 등)은 위치가 드러날 수 있어 내보내지 않음. 한 글자 이름은 따로 떨어져 있을 때만 봄
   const names = window.WZ_PROTECTED || [];
   const long = names.filter(n => n.length > 1).sort((a, b) => b.length - a.length).map(n => (n === '조롱이' ? '(?<!황)' : '') + n);
   const short = names.filter(n => n.length === 1);
@@ -116,7 +116,7 @@ const WZ = (() => {
       <div class="region" id="region" hidden><div class="wrap"><div class="sidos" role="group" aria-label="시·도"></div><div id="gus" aria-live="polite"></div></div></div></header>`
       + (demo ? '<div class="banner"><div class="wrap">예시 화면입니다. 보호구역, 관찰종, 점수는 모두 지어낸 값이며 입력한 내용은 이 기기에만 저장됩니다.</div></div>'
         : cfg.review ? '<div class="banner"><div class="wrap">검토용 화면입니다. 입력한 내용은 서버로 보내지 않고 이 기기에만 저장합니다.</div></div>' : ''));
-    document.body.insertAdjacentHTML('beforeend', '<footer class="foot"><div class="wrap"><p>보호구역 정보는 최신이 아니거나 오류가 있을 수 있습니다. 정확한 내용은 해당 지방자치단체에 확인해 주세요. 멸종위기종의 확인 여부와 위치는 이 사이트에 표시하지 않습니다.</p><p class="ask">사이트 관련 문의: 국립생태원 서식지복원팀(<a href="mailto:jwjung@nie.re.kr">jwjung@nie.re.kr</a>, <a href="tel:054-680-7343">054-680-7343</a>)</p></div></footer>');
+    document.body.insertAdjacentHTML('beforeend', '<footer class="foot"><div class="wrap"><p>보호구역 정보는 최신이 아니거나 오류가 있을 수 있습니다. 정확한 내용은 해당 지방자치단체에 확인해 주세요. 멸종위기종의 확인 위치는 이 사이트에 표시하지 않습니다.</p><p class="ask">사이트 관련 문의: 국립생태원 서식지복원팀(<a href="mailto:jwjung@nie.re.kr">jwjung@nie.re.kr</a>, <a href="tel:054-680-7343">054-680-7343</a>)</p></div></footer>');
     const $ = id => document.getElementById(id), sub = document.querySelector('.sub'), subBtn = sub.querySelector('button');
     const set = (btn, open, show) => { btn.setAttribute('aria-expanded', open); show(open); };
     const region = o => set($('regionBtn'), o, v => { $('region').hidden = !v; }), menu = o => set($('menuBtn'), o, v => $('menu').classList.toggle('open', v)), subm = o => set(subBtn, o, v => { sub.lastElementChild.hidden = !v; });
